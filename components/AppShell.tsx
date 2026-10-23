@@ -7,6 +7,7 @@ import { useTheme } from "@/components/theme-provider";
 import { api, useApi, type Profile, type Role } from "./api";
 import { ErrorMessage, Loading } from "./UI";
 import { SignOutContext } from "./SignOutContext";
+import { version } from "../package.json";
 
 const emptySubscribe = () => () => {};
 function useMounted() {
@@ -200,7 +201,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
             {error && <ErrorMessage message={error} />} {children}
           </main>
           <footer className="workspace-footer">
-            <span>CampusFix · NIT Patna</span>
+            <span>CampusFix · NIT Patna · v{version}</span>
             <span>
               <CircleHelp size={13} /> Report immediate danger to campus security directly.
             </span>

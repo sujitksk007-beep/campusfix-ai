@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {writeFile} from 'node:fs/promises';
-const base='http://localhost:3106';
+const base=process.env.TEST_BASE_URL||'http://localhost:3106';
 const report={at:new Date().toISOString(),base,scope:'Local production Next.js; no authenticated load or hosted database/storage load',pwa:{},load:[]};
 const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
 try{

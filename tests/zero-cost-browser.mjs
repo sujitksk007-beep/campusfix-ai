@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { writeFile } from 'node:fs/promises';
+const base=process.env.TEST_BASE_URL||'http://127.0.0.1:3107';
 const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
 const id='70000000-0000-4000-8000-000000000001',hostel='70000000-0000-4000-8000-000000000010';
 const metrics={at:new Date().toISOString(),privateScreens:'isolated API fixtures, not live Supabase',viewports:[],photo:null};
 try{
- for(const width of [320,390,430,1280]){
+ for(const width of [320,360,390,430,768,1280]){
  const context=await browser.newContext({viewport:{width,height:900}});let role='admin';let photoBytes=0;
  const evidence=await sharp({create:{width:800,height:600,channels:3,background:'#478c77'}}).png().toBuffer();
  await context.route('**/fixture-evidence.png',route=>route.fulfill({contentType:'image/png',body:evidence}));
@@ -22,14 +23,14 @@ try{
  else if(url.pathname==='/api/admin/staff')response={staff:[]};
  else if(url.pathname==='/api/complaints/stats')response={stats:{total:1,pending:1,active:0,resolved:0}};
  else if(url.pathname==='/api/complaints')response={complaints:[{id,public_id:'CF-QA-PHOTO',title:'Fan broken',description:'Fan not working',status:'pending_approval',created_at:'2026-10-23T04:30:00Z',priority:'medium',priority_reason:'Routine repair',location:'Hostel A · Ground Floor · Room 204',department:'Electrical Maintenance',category:'Electrical',image_path:'private/fixture.png'}],next_cursor:null};
- else if(url.pathname.endsWith('/photo'))response={image_url:'http://127.0.0.1:3105/fixture-evidence.png'};
+ else if(url.pathname.endsWith('/photo'))response={image_url:base+'/fixture-evidence.png'};
  else if(url.pathname.startsWith('/api/complaints/'))response={complaint:{id,title:'Fan broken',description:'Fan not working',status:'pending_approval',created_at:new Date().toISOString(),priority:'medium',priority_reason:'Routine repair',location:'Room 204',department:'Electrical Maintenance',category:'Electrical',request_id:id},updates:[],image_url:null};
  else response={error:'Unexpected fixture request'};
  await route.fulfill({status:response.error?404:200,contentType:'application/json',body:JSON.stringify(response)});
  });
  const page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
  for(const path of ['/admin','/admin/storage','/admin/activation','/admin/rooms','/admin/issues','/admin/hostels']){
- const start=performance.now();await page.goto('http://127.0.0.1:3105'+path);await page.locator('#workspace h1').waitFor();
+ const start=performance.now();await page.goto(base+path);await page.locator('#workspace h1').waitFor();
  if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))console.log(await page.evaluate(()=>[...document.querySelectorAll("*")].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>({tag:e.tagName,cls:e.className,width:e.getBoundingClientRect().width})).slice(0,20)));
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${path} overflows at ${width}`);
  metrics.viewports.push({width,path,fixtureRenderMs:Math.round(performance.now()-start)});
@@ -43,7 +44,7 @@ try{
  }
  if(width===390)await page.screenshot({path:`test-results/zero-${path.replaceAll('/','-')}.png`,fullPage:true});
  }
- role='student';await page.goto('http://127.0.0.1:3105/student/new-complaint');await page.locator('#workspace h1').waitFor();
+ role='student';await page.goto(base+'/student/new-complaint');await page.locator('#workspace h1').waitFor();
  assert.equal(await page.locator('#camera-photo').getAttribute('capture'),'environment');
  const input=await sharp({create:{width:2400,height:1800,channels:3,background:'#478c77'}}).jpeg().toBuffer();
  const start=performance.now();await page.locator('#complaint-photo').setInputFiles({name:'camera.jpg',mimeType:'image/jpeg',buffer:input});await page.getByAltText(/Compressed evidence preview/).waitFor();
@@ -57,6 +58,3 @@ try{
  }
  await writeFile('test-results/zero-cost-browser.json',JSON.stringify(metrics,null,2));console.log(JSON.stringify(metrics,null,2));
 }finally{await browser.close();}
-
-
-
