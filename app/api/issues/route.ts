@@ -1,0 +1,10 @@
+import { requireUser } from "@/lib/auth";
+import { assertSameOrigin,errorResponse,readJson,HttpError } from "@/lib/http";
+import { databaseError,uuidField,textField } from "@/lib/validation";
+export async function GET(request:Request){try{const {profile,readDb}=await requireUser(["admin","staff"]);const params=new URL(request.url).searchParams;const page=Number(params.get("page")||0);if(!Number.isSafeInteger(page)||page<0||page>10000)throw new HttpError(400,"Invalid page.");
+ let query=readDb.from("complaints").select("id,public_id,issue_group_id,title,location,priority,status,reporter_id,department,priority_reason,assigned_staff_id,created_at",{count:"exact"}).in("status",["pending_approval","approved","work_started","in_progress","resolved"]).order("issue_group_id").order("created_at");
+ if(params.get("group"))query=query.eq("issue_group_id",uuidField(params.get("group")));
+ if(profile.role==="staff")query=query.eq("assigned_staff_id",profile.id);
+ const {data,error,count}=await query.range(page*50,page*50+49);databaseError(error);const counts=await readDb.rpc("visible_issue_counts",{p_groups:[...new Set((data??[]).map(r=>r.issue_group_id))]});databaseError(counts.error);return Response.json({reports:data,total:count,page,counts:counts.data},{headers:{"Cache-Control":"no-store"}});
+ }catch(error){return errorResponse(error);}}
+export async function POST(request:Request){try{assertSameOrigin(request);const {profile,db}=await requireUser(["admin","staff"]);const body=await readJson(request);const {error}=await db.rpc("manage_issue_group",{p_actor:profile.id,p_group:uuidField(body.group),p_action:textField(body.action,"Action",1,20),p_target:body.target?uuidField(body.target):null,p_note:typeof body.note==="string"?body.note:""});if(error?.code==="42501"||error?.code==="22023")throw new HttpError(409,"Group action denied. Check assignments, active statuses, hostel, department and resolution note.");databaseError(error);return Response.json({success:true});}catch(error){return errorResponse(error);}}

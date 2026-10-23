@@ -1,0 +1,45 @@
+import { NextResponse } from "next/server";
+import { isBootstrapAdmin, requireUser } from "@/lib/auth";
+import { createServerPkceClient, createServiceClient } from "@/lib/supabase-server";
+import { assertSameOrigin, errorResponse, HttpError } from "@/lib/http";
+import { authProvider } from "@/lib/auth-provider";
+import { AccountSyncError } from "@/lib/account-sync-error";
+
+/** Complete a verified password sign-in using the same provisioning rules as email links. */
+export async function POST(request: Request) {
+  const started = performance.now();
+  const requestId = crypto.randomUUID();
+  try {
+    assertSameOrigin(request);
+    if (authProvider() === "clerk") {
+      const profile = await (await import("@/lib/clerk-auth")).syncClerkProfile();
+      console.info(JSON.stringify({ operation: "account_sync", timestamp: new Date().toISOString(), requestId, stage: "complete", durationMs: Math.round(performance.now() - started) }));
+      return NextResponse.json({ profile }, { headers: { "Cache-Control": "no-store", "X-Request-ID": requestId } });
+    }
+    const auth = await createServerPkceClient();
+    const { data: { user }, error } = await auth.auth.getUser();
+    if (error || !user) throw new HttpError(401, "Sign in to continue.");
+    if (!user.email || !user.email_confirmed_at) throw new HttpError(403, "Verify your email before signing in.");
+    const { error: provisionError } = await createServiceClient().rpc("provision_verified_profile", {
+      p_user_id: user.id,
+      p_bootstrap_admin: isBootstrapAdmin(user.email.toLowerCase()),
+    });
+    if (provisionError) throw new HttpError(provisionError.code === "42501" ? 403 : 503, "Account setup failed.");
+    const { profile } = await requireUser();
+    return NextResponse.json({ profile }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (error instanceof AccountSyncError && error.code === "ADMISSION_REQUIRED") {
+      return NextResponse.json({ onboarding: true }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (authProvider() === "clerk") {
+      const known = error instanceof HttpError;
+      const sync = error instanceof AccountSyncError;
+      const status = known ? error.status : 500;
+      const code = sync ? error.code : status === 401 ? "AUTH_REQUIRED" : status === 403 ? "ACCOUNT_ACCESS" : "ACCOUNT_INTERNAL";
+      const retryable = sync ? error.retryable : status >= 500;
+      console.error(JSON.stringify({ operation: "account_sync", timestamp: new Date().toISOString(), requestId, stage: sync ? error.stage : "authentication_or_request", category: code, databaseCode: sync ? error.databaseCode : undefined, status, durationMs: Math.round(performance.now() - started) }));
+      return NextResponse.json({ error: known ? error.message : "Account setup could not be completed. Please retry.", code, retryable, requestId }, { status, headers: { "Cache-Control": "no-store", "X-Request-ID": requestId } });
+    }
+    return errorResponse(error);
+  }
+}

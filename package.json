@@ -1,0 +1,41 @@
+{
+    "name": "campusfix-ai",
+    "version": "0.1.0",
+    "private": true,
+    "scripts": {
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "lint": "eslint .",
+        "test": "node --test tests/*.test.mjs",
+        "typecheck": "tsc --noEmit",
+        "test:browser": "node tests/browser-smoke.mjs",
+        "test:browser:security": "node tests/security-browser.mjs",
+        "test:ui:serve": "node tests/ui-harness.mjs",
+        "benchmark:database": "node tests/capacity-benchmark.mjs",
+        "benchmark:browser": "node tests/performance-browser.mjs",
+        "check:backend": "node --env-file=.env.local tests/backend-preflight.mjs"
+    },
+    "dependencies": {
+        "@clerk/nextjs": "^7.9.4",
+        "@supabase/ssr": "^0.12.7",
+        "@supabase/supabase-js": "2.116.0",
+        "lucide-react": "^0.468.0",
+        "next": "16.3.4",
+        "react": "^19.2.0",
+        "react-dom": "^19.2.0",
+        "server-only": "^0.0.1",
+        "sharp": "^0.35.4",
+        "twilio": "^6.1.1"
+    },
+    "devDependencies": {
+        "@electric-sql/pglite": "^0.5.8",
+        "@types/node": "^22.0.0",
+        "@types/react": "^19.0.0",
+        "@types/react-dom": "^19.0.0",
+        "eslint": "^9.0.0",
+        "eslint-config-next": "16.3.4",
+        "playwright-core": "^1.63.0",
+        "typescript": "^5.7.0"
+    }
+}

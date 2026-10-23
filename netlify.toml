@@ -1,0 +1,22 @@
+# Select the current FREE plan in the dashboard. Never enable paid add-ons.
+# The recurring 300-credit monthly allowance is a usage cap, not trial credit.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_PUBLIC_AUTH_PROVIDER = "supabase"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "private, no-store"
+    X-Content-Type-Options = "nosniff"

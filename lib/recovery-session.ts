@@ -1,0 +1,21 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
+import { HttpError } from "./http";
+const NAME = "campusfix-password-recovery";
+function sign(value: string) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) throw new HttpError(503, "Recovery is not configured.");
+  return createHmac("sha256", key).update("nitp-recovery:" + value).digest("hex");
+}
+export async function allowPasswordRecovery(userId: string, sessionId: string) {
+  const value = Buffer.from(JSON.stringify({ userId, sessionId, expires: Date.now() + 15 * 60_000 })).toString("base64url");
+  (await cookies()).set(NAME, value + "." + sign(value), { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production" && process.env.APP_URL?.startsWith("https://") === true, path: "/", maxAge: 900 });
+}
+export async function assertPasswordRecovery(userId: string, sessionId: string) {
+  const value = (await cookies()).get(NAME)?.value || "", [payload, signature] = value.split(".");
+  if (!payload || !signature || !/^[a-f0-9]{64}$/.test(signature) || !timingSafeEqual(Buffer.from(signature), Buffer.from(sign(payload)))) throw new HttpError(403, "Open a valid recovery or invitation link first.");
+  let parsed;
+  try { parsed = JSON.parse(Buffer.from(payload, "base64url").toString()); } catch { throw new HttpError(403, "Invalid recovery session."); }
+  if (parsed.userId !== userId || parsed.sessionId !== sessionId || parsed.expires <= Date.now()) throw new HttpError(403, "Recovery session expired. Request a new link.");
+}
+export async function clearPasswordRecovery() { (await cookies()).delete(NAME); }

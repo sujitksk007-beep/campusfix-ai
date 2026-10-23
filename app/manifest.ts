@@ -1,0 +1,2 @@
+import type { MetadataRoute } from "next";
+export default function manifest(): MetadataRoute.Manifest { return { name:"CampusFix",short_name:"CampusFix",description:"Campus maintenance reports and resolution tracking",start_url:"/login",display:"standalone",background_color:"#101720",theme_color:"#125c48",icons:[{src:"/icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"}] }; }
