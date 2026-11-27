@@ -28,7 +28,13 @@ export function phoneField(value: unknown): string | null {
 
 export function databaseError(error: { code?: string; message: string } | null, fallback = "The change could not be saved. Please try again.", operation = "unspecified"): void {
   if (!error) return;
-  if (!error.code) throw new HttpError(503, "The database or storage service is unavailable. Check your connection and retry.");
+  if (!error.code) {
+    const msg = (error.message || "").toLowerCase();
+    if (msg.includes("fetch failed") || msg.includes("timeout") || msg.includes("enotfound") || msg.includes("failed to fetch") || msg.includes("aborted")) {
+      throw new HttpError(503, "Cannot reach the database service. Your Supabase project appears to be paused due to inactivity. Please visit https://supabase.com/dashboard/project/loyufosfiojqvqtdxudn and click 'Restore project'.");
+    }
+    throw new HttpError(503, "The database or storage service is unavailable. Check your connection and retry.");
+  }
   if (error.code === "P0429") throw new HttpError(429, "You have submitted three reports recently. Please wait a few minutes before submitting another.");
   if (error.code === "23505") throw new HttpError(409, "This record already exists.");
   if (error.code === "23503") throw new HttpError(409, "A related record has changed. Refresh and try again.");

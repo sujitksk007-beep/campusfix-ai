@@ -21,7 +21,7 @@ export async function GET(request: Request) {
 
   if (!tokenHash && !code) {
     // HTTP cannot read fragments. Browser preserves the provider fragment across this redirect.
-    return NextResponse.redirect(`${origin}/auth/email-session`);
+    return NextResponse.redirect(`${origin}/auth/email-session${searchParams.get("flow") === "recovery" ? "?flow=recovery" : ""}`);
   }
 
   try {
@@ -54,9 +54,12 @@ export async function GET(request: Request) {
       return NextResponse.redirect(`${origin}/login?error=Verify+your+email+before+signing+in.`);
     }
 
-    if (tokenHash && type === "recovery") {
+    if ((tokenHash && type === "recovery") || (code && searchParams.get("flow") === "recovery")) {
       const claims = await auth.auth.getClaims();
       if (claims.error || typeof claims.data?.claims?.session_id !== "string") throw new Error("Invalid recovery session");
+      // The routing hint is not proof: PKCE must yield a recent provider OTP session.
+      const methods = claims.data.claims.amr as { method: string; timestamp: number }[] | undefined;
+      if (code && !methods?.some(m => m.method === "otp" && m.timestamp > Date.now() / 1000 - 900)) throw new Error("Recent email verification required");
       await allowPasswordRecovery(user.id, claims.data.claims.session_id);
       return NextResponse.redirect(`${origin}/auth/recovery`);
     }

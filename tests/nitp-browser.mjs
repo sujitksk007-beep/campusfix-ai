@@ -14,11 +14,11 @@ try{
   await page.screenshot({path:`test-results/nitp-login-${width}.png`,fullPage:true});
   await page.getByRole('link',{name:'Create Student Account',exact:true}).click();
   await page.waitForURL(base+'/signup');
-  await page.getByRole('button',{name:'Send Verification Link',exact:true}).waitFor();
-  await page.getByLabel('Email address',{exact:true}).fill('invalid@gmail.com');
-  assert.equal(await page.locator('input[type=password]').count(),0);
-  await page.getByRole('button',{name:'Continue with Google',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Send Verification Link',exact:true}).click();
+  await page.getByRole('button',{name:'Create Student Account',exact:true}).waitFor();
+  await page.getByLabel('College Email Address',{exact:true}).fill('invalid@gmail.com');
+  assert.ok((await page.locator('input[type=password]').count()) >= 1);
+  assert.equal(await page.getByRole('button',{name:'Continue with Google',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Create Student Account',exact:true}).click();
   try { await page.getByRole('alert').filter({hasText:'@nitp.ac.in'}).waitFor(); }
   catch(error){await page.screenshot({path:'test-results/nitp-browser-failure.png',fullPage:true});console.log(await page.locator('body').innerText());throw error;}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);

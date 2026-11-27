@@ -15,6 +15,70 @@ test('registration rejects ineligible domains and user-supplied roles before con
  const r=await route.POST(new Request('http://localhost:3000/api/auth/register',{method:'POST',headers:{origin:'http://localhost:3000','content-type':'application/json'},body:JSON.stringify(body)}));assert.ok([400,403].includes(r.status));
  }assert.equal(calls,0);
 });
+test('direct student registration creates confirmed user, updates profiles, signs in, and redirects to student workspace', async () => {
+  let createdUser = false, signedIn = false, upserted = false;
+  const route = loadTs('app/api/auth/register/route.ts', {
+    '@/lib/supabase-server': {
+      createServiceClient() {
+        return {
+          rpc: async () => ({ data: true, error: null }),
+          from: () => ({
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: null, error: null }),
+              }),
+            }),
+            upsert: async () => {
+              upserted = true;
+              return { error: null };
+            },
+            update: () => ({
+              eq: async () => ({ error: null }),
+            }),
+          }),
+          auth: {
+            admin: {
+              createUser: async ({ email, email_confirm }) => {
+                createdUser = true;
+                assert.equal(email, 'teststudent@nitp.ac.in');
+                assert.equal(email_confirm, true);
+                return { data: { user: { id: id(99), email } }, error: null };
+              },
+            },
+          },
+        };
+      },
+      createServerPkceClient: async () => ({
+        auth: {
+          signInWithPassword: async ({ email }) => {
+            signedIn = true;
+            assert.equal(email, 'teststudent@nitp.ac.in');
+            return { data: { user: { id: id(99) } }, error: null };
+          },
+        },
+      }),
+    },
+  });
+
+  const response = await route.POST(new Request('http://localhost:3000/api/auth/register', {
+    method: 'POST',
+    headers: { origin: 'http://localhost:3000', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      fullName: 'Test Student',
+      email: 'teststudent@nitp.ac.in',
+      password: 'Safe-test-password-123',
+    }),
+  }));
+
+  assert.equal(response.status, 200);
+  const json = await response.json();
+  assert.equal(json.success, true);
+  assert.equal(json.redirectTo, '/student');
+  assert.equal(json.role, 'student');
+  assert.equal(createdUser, true);
+  assert.equal(signedIn, true);
+  assert.equal(upserted, true);
+});
 test('current policy retains records, requires ownership and password, removes roster gate, and preserves admin',async()=>{
  const db=await setupDatabase();try{
  await db.query('insert into auth.users values($1,$2,now()),($3,$4,now()),($5,$6,null)',[id(1),'owner@example.com',id(2),'student@gmail.com',id(3),'fresh@nitp.ac.in']);

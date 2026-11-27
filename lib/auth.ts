@@ -71,8 +71,10 @@ async function legacyContext() {
   const cutoff=(profile as Profile & {session_invalid_before?:number}).session_invalid_before;
   if(cutoff || profile.email?.endsWith("@login.campusfix.invalid")){
     const {data:claims,error}=await auth.auth.getClaims();
-    if(error||Number(claims?.claims?.iat??0)<(cutoff||0))throw new HttpError(401,"This session was revoked. Sign in again.");
-    const valid=await db.rpc("college_session_valid",{p_user:profile.id,p_session:claims?.claims?.session_id??null});
+    const iat = Number(claims?.claims?.iat ?? (claims as Record<string, unknown>)?.iat ?? 0);
+    if(error||iat<(cutoff||0))throw new HttpError(401,"This session was revoked. Sign in again.");
+    const sessionId = (claims?.claims?.session_id ?? (claims as Record<string, unknown>)?.session_id ?? null) as string | null;
+    const valid=await db.rpc("college_session_valid",{p_user:profile.id,p_session:sessionId});
     if(valid.error)throw new HttpError(503,"Session validation is unavailable. Try again.");
     if(!valid.data)throw new HttpError(401,"This session was revoked. Sign in again.");
   }

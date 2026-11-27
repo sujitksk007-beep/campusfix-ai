@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import fs from "node:fs/promises";
+import sharp from "sharp";
 
 // All authenticated data and mutations are intercepted inside this browser context.
 const base = process.env.UI_TEST_BASE_URL || "http://127.0.0.1:3102";
@@ -35,6 +36,8 @@ try {
     if (pathname === "/api/notifications") return send({ notifications: [], unread: 0 });
     if (pathname === "/api/complaints/stats") return send({ stats: { total: 1, pending: status === "pending_approval" ? 1 : 0, active: 0, resolved: 0 } });
     if (pathname === "/api/hostels") return send({ hostels: [hostel] });
+    if (pathname === "/api/floors") return send({floors:[{id:uuid(11),label:"Ground Floor"}]});
+    if (pathname === "/api/rooms") return send({rooms:[{id:uuid(12),room:"101",block:"Main",floor:"Ground Floor"}],total:1});
     if (pathname === "/api/admin/staff") return send({ staff: [
       { id: uuid(4), email: "active@example.com", full_name: "Active Technician", department: issue.department, active: true, hostel_ids: [hostel.id], phone: null },
       { email: "invited@example.com", full_name: "Not Activated", department: issue.department, active: true, hostel_ids: [hostel.id] },
@@ -82,8 +85,12 @@ try {
   await page.goto(`${base}/student/new-complaint`);
   await page.getByPlaceholder("e.g. Water leaking in bathroom").fill("Leaking bathroom pipe");
   await page.getByPlaceholder(/Describe the issue in detail/).fill("A pipe is leaking in the bathroom and needs repair.");
-  await page.locator("select").nth(1).selectOption(hostel.id);
-  await page.getByLabel("Photo evidence").setInputFiles({ name: "test.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) });
+  await page.locator("select").filter({has:page.locator(`option[value="${hostel.id}"]`)}).selectOption(hostel.id);
+  await page.getByLabel("Floor",{exact:true}).selectOption(uuid(11));
+  await page.getByLabel("Room",{exact:true}).selectOption(uuid(12));
+  const testPhoto=await sharp({create:{width:32,height:32,channels:3,background:'#456789'}}).png().toBuffer();
+  await page.getByLabel("Photo evidence").setInputFiles({ name: "test.png", mimeType: "image/png", buffer:testPhoto });
+  await page.getByRole('button',{name:'Remove photo / submit text only',exact:true}).waitFor();
   await page.getByRole("button", { name: "Submit Report", exact: true }).click();
   await page.getByText("Temporary test failure; retry.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Submit Report", exact: true }).click();
@@ -100,7 +107,7 @@ try {
   await page.goto(`${base}/admin`);
   await page.getByRole("button", { name: "Approve & Assign", exact: true }).waitFor();
   assert.equal(await page.locator("option").filter({ hasText: "Not Activated" }).count(), 0);
-  await page.locator("select").nth(1).selectOption(uuid(4));
+  await page.locator("select").filter({has:page.locator(`option[value="${uuid(4)}"]`)}).selectOption(uuid(4));
   await page.getByRole("button", { name: "Approve & Assign", exact: true }).click();
   await page.getByRole("button", { name: "Approve & Assign", exact: true }).waitFor({ state: "detached" });
   assert.deepEqual(patches.at(-1), { status: "approved", assigned_staff_id: uuid(4) });

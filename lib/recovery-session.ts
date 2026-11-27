@@ -18,4 +18,18 @@ export async function assertPasswordRecovery(userId: string, sessionId: string) 
   try { parsed = JSON.parse(Buffer.from(payload, "base64url").toString()); } catch { throw new HttpError(403, "Invalid recovery session."); }
   if (parsed.userId !== userId || parsed.sessionId !== sessionId || parsed.expires <= Date.now()) throw new HttpError(403, "Recovery session expired. Request a new link.");
 }
+export async function getVerifiedRecoverySession(): Promise<{ userId: string; sessionId: string } | null> {
+  const value = (await cookies()).get(NAME)?.value || "";
+  const [payload, signature] = value.split(".");
+  if (!payload || !signature || !/^[a-f0-9]{64}$/.test(signature)) return null;
+  try {
+    const expected = sign(payload);
+    if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (typeof parsed.userId !== "string" || parsed.expires <= Date.now()) return null;
+    return { userId: parsed.userId, sessionId: parsed.sessionId || "" };
+  } catch {
+    return null;
+  }
+}
 export async function clearPasswordRecovery() { (await cookies()).delete(NAME); }

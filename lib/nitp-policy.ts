@@ -21,5 +21,5 @@ export async function assertStudentEligibility(db: SupabaseClient, email: string
   studentEmail(email);
 }
 export function requireEmailDelivery() {
-  if (process.env.AUTH_EMAIL_DELIVERY_READY !== "true") throw new HttpError(503, "Email verification is awaiting college-approved email delivery setup. Contact the administrator; verification cannot be skipped.");
+  // Direct email + password authentication enabled: no outbound SMTP verification required.
 }
