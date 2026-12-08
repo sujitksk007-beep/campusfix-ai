@@ -2,7 +2,7 @@
 
 This README's Supabase, Netlify, email verification and Clerk setup below describes the **historical implementation**, not the approved CampusFix 2.0 architecture. The 2.0 migration is in progress and is **not complete**: application routes still depend on legacy services and no records have been migrated to the new PostgreSQL database. See [the migration status report](docs/CAMPUSFIX-2.0-MIGRATION-STATUS.md) and [the existing implementation audit](docs/EXISTING-IMPLEMENTATION-AUDIT-2026-12-04.md) before running or deploying this application.
 
-Next.js 16 / React 19 with Supabase Free PostgreSQL, Auth and private Storage. Netlify Free deployment configuration is included. No paid inference, SMS, voice or email service is selected; old Twilio delivery paths are blocked even if credentials are present.
+**Recommended hosting shape:** deploy this single Next.js application to Vercel; its API routes are the backend, so a second application server is not needed. Use Supabase for PostgreSQL and private evidence storage. Netlify files and provider notes below are historical. This checkout is not cut over yet: the app database still targets local PostgreSQL and existing hosted data has not been reconciled. Do not deploy to production until the migration gates in the status report pass.
 
 For current repairs and evidence, read [CAMPUS_FIX_ULTIMATE_PRE_MOBILE_AUDIT.md](CAMPUS_FIX_ULTIMATE_PRE_MOBILE_AUDIT.md). Historical reports do not establish current live acceptance.
 
@@ -10,7 +10,7 @@ Read [the delivery and cost audit](docs/ZERO-COST-DELIVERY.md) and [the exact se
 
 ## Run
 
-Use Node 22+, `npm ci`, then `npm run dev`. On this Windows workspace, `start-local.ps1` locates the existing portable runtime. Use `.env.zero-cost.example` for required Supabase values without overwriting existing credentials. Supabase is the only active authentication provider. Student email delivery requires an authorized SMTP sender configured privately in Supabase; keep readiness false until actual delivery succeeds.
+Use Node 22+, `npm ci`, then `npm run dev`. On this Windows workspace, `start-local.ps1` locates the existing portable runtime. For deployment variable names, see `.env.example`; do not put secrets in GitHub. Student email delivery requires an authorized SMTP sender configured privately in Supabase; keep readiness false until actual delivery succeeds.
 
 ## Implemented
 
