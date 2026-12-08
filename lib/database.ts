@@ -10,7 +10,19 @@ let pool: Pool | undefined;
 function getPool() {
   const connectionString = process.env.CAMPUSFIX_DATABASE_URL;
   if (!connectionString) throw new Error("Local CampusFix database is not configured.");
-  if (!pool) pool = new Pool({ connectionString, max: Number(process.env.CAMPUSFIX_DB_POOL_MAX || 10), idleTimeoutMillis: 30_000, connectionTimeoutMillis: 4_000, ssl: false, application_name: "campusfix-next" });
+  if (!pool) {
+    const databaseUrl = new URL(connectionString);
+    const localHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+    const serverlessDefault = process.env.VERCEL ? 1 : 10;
+    pool = new Pool({
+      connectionString,
+      max: Number(process.env.CAMPUSFIX_DB_POOL_MAX || serverlessDefault),
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 8_000,
+      ssl: localHosts.has(databaseUrl.hostname) ? false : { rejectUnauthorized: true },
+      application_name: "campusfix-next",
+    });
+  }
   return pool;
 }
 export async function query<T extends Record<string, unknown> = Record<string, unknown>>(text: string, values: unknown[] = []) {

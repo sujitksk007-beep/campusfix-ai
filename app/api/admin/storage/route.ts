@@ -1,7 +1,6 @@
-import { unlink } from "node:fs/promises";
-import { resolve } from "node:path";
 import { currentCampusContext } from "@/lib/campusfix-session";
 import { withIdentity } from "@/lib/database";
+import { deleteCampusEvidenceBatch } from "@/lib/campusfix-storage";
 import { assertSameOrigin, errorResponse } from "@/lib/http";
 
 const DEFAULT_POLICY = {
@@ -10,15 +9,6 @@ const DEFAULT_POLICY = {
   critical_percent: 95,
   reconciled: true,
 };
-
-function safeStorageFile(storagePath: string): string | null {
-  const baseDir = process.env.CAMPUSFIX_STORAGE_DIR?.trim();
-  if (!baseDir || !storagePath) return null;
-  const resolvedBase = resolve(baseDir);
-  const resolvedTarget = resolve(resolvedBase, storagePath);
-  if (!resolvedTarget.startsWith(resolvedBase)) return null;
-  return resolvedTarget;
-}
 
 export async function GET() {
   try {
@@ -89,13 +79,14 @@ export async function POST(request: Request) {
       ).rows;
 
       let abandonedRemoved = 0;
-      for (const row of abandonedRows) {
-        const filePath = safeStorageFile(row.storage_path);
-        if (filePath) {
-          await unlink(filePath).catch(() => {});
+      try {
+        await deleteCampusEvidenceBatch(abandonedRows.map(row => row.storage_path));
+        for (const row of abandonedRows) {
+          await client.query("DELETE FROM app.complaint_attachments WHERE id = $1 AND state = 'deleting'", [row.id]);
+          abandonedRemoved++;
         }
-        await client.query("DELETE FROM app.complaint_attachments WHERE id = $1 AND state = 'deleting'", [row.id]);
-        abandonedRemoved++;
+      } catch {
+        // Keep attachment metadata so a later cleanup attempt can retry.
       }
 
       const verifiedRows = (
@@ -109,24 +100,19 @@ export async function POST(request: Request) {
       ).rows;
 
       let verifiedRemoved = 0;
+      let deleteFailed = false;
+      try {
+        await deleteCampusEvidenceBatch(verifiedRows.map(job => job.storage_path));
+      } catch {
+        deleteFailed = true;
+      }
       for (const job of verifiedRows) {
-        const filePath = safeStorageFile(job.storage_path);
-        let deleteError: string | null = null;
-        if (filePath) {
-          try {
-            await unlink(filePath);
-          } catch (err) {
-            if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
-              deleteError = "Storage deletion failed; retry scheduled.";
-            }
-          }
-        }
-        if (deleteError) {
+        if (deleteFailed) {
           await client.query(
             `UPDATE app.evidence_cleanup
              SET attempts = attempts + 1, last_error = $2, lease_until = now() + interval '5 minutes'
              WHERE id = $1`,
-            [job.id, deleteError],
+            [job.id, "Storage deletion failed; retry scheduled."],
           );
         } else {
           await client.query(
