@@ -1,0 +1,83 @@
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE SCHEMA IF NOT EXISTS private;
+CREATE ROLE campusfix_owner NOLOGIN;
+CREATE ROLE campusfix_app LOGIN NOINHERIT;
+CREATE ROLE campusfix_bootstrap LOGIN NOINHERIT;
+CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION campusfix_owner;
+CREATE TABLE app.profiles (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), username text NOT NULL UNIQUE,
+  full_name text NOT NULL CHECK(length(trim(full_name)) BETWEEN 1 AND 120),
+  password_hash text NOT NULL, role text NOT NULL CHECK(role IN ('student','staff','admin')),
+  account_status text NOT NULL DEFAULT 'ACTIVE' CHECK(account_status IN ('ACTIVE','DISABLED')),
+  identity_status text NOT NULL DEFAULT 'SELF_REGISTERED_UNVERIFIED' CHECK(identity_status IN ('SELF_REGISTERED_UNVERIFIED','VERIFIED')),
+  roll_number text, department text, phone text, call_enabled boolean NOT NULL DEFAULT false,
+  hostel_id uuid, session_version integer NOT NULL DEFAULT 0, password_reset_required boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK(role <> 'staff' OR department IS NOT NULL)
+);
+CREATE TABLE app.hostels (id uuid PRIMARY KEY, name text NOT NULL UNIQUE, description text, active boolean NOT NULL, floor_numbering text NOT NULL DEFAULT 'ground', created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE app.hostel_floors (id uuid PRIMARY KEY, hostel_id uuid NOT NULL REFERENCES app.hostels(id), ordinal smallint NOT NULL, label text NOT NULL, UNIQUE(hostel_id,ordinal));
+CREATE TABLE app.hostel_rooms (id uuid PRIMARY KEY, hostel_id uuid NOT NULL REFERENCES app.hostels(id), floor_id uuid REFERENCES app.hostel_floors(id), block text NOT NULL, floor text NOT NULL, room text NOT NULL, active boolean NOT NULL, location_review_required boolean NOT NULL DEFAULT true, UNIQUE(hostel_id,block,floor,room));
+ALTER TABLE app.profiles ADD CONSTRAINT profile_hostel_fk FOREIGN KEY(hostel_id) REFERENCES app.hostels(id);
+CREATE TABLE app.staff_hostels (profile_id uuid NOT NULL REFERENCES app.profiles(id), hostel_id uuid NOT NULL REFERENCES app.hostels(id), created_at timestamptz, PRIMARY KEY(profile_id,hostel_id));
+CREATE TABLE app.complaints (
+  id uuid PRIMARY KEY, public_id text NOT NULL UNIQUE, request_id uuid NOT NULL, reporter_id uuid NOT NULL REFERENCES app.profiles(id),
+  title text NOT NULL, description text NOT NULL, hostel_id uuid REFERENCES app.hostels(id), floor_id uuid REFERENCES app.hostel_floors(id), room_id uuid, room_number text,
+  location text NOT NULL, category text NOT NULL, department text NOT NULL, priority text NOT NULL, priority_reason text NOT NULL,
+  status text NOT NULL, assigned_staff_id uuid REFERENCES app.profiles(id), summary text, image_path text, resolution_note text,
+  last_actor_id uuid REFERENCES app.profiles(id), created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, resolved_at timestamptz,
+  eta text, stacked_count integer NOT NULL DEFAULT 1, location_review_required boolean NOT NULL DEFAULT true, UNIQUE(reporter_id,request_id)
+);
+CREATE INDEX complaints_reporter_created ON app.complaints(reporter_id,created_at DESC,id DESC);
+CREATE INDEX complaints_department_queue ON app.complaints(department,status,priority,created_at DESC,id DESC);
+CREATE INDEX complaints_newest ON app.complaints(created_at DESC,id DESC);
+CREATE TABLE app.complaint_updates (id uuid PRIMARY KEY, complaint_id uuid NOT NULL REFERENCES app.complaints(id), actor_id uuid REFERENCES app.profiles(id), status text NOT NULL, note text NOT NULL, created_at timestamptz NOT NULL);
+CREATE TABLE app.notifications (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES app.profiles(id), complaint_id uuid REFERENCES app.complaints(id), title text NOT NULL, body text NOT NULL, is_read boolean NOT NULL, created_at timestamptz NOT NULL);
+CREATE TABLE app.call_jobs (id uuid PRIMARY KEY, complaint_id uuid NOT NULL REFERENCES app.complaints(id), recipient_id uuid NOT NULL REFERENCES app.profiles(id), phone text, status text NOT NULL, attempts integer NOT NULL, provider_sid text, callback_sequence integer NOT NULL, last_error text, available_at timestamptz NOT NULL, claimed_at timestamptz, issue_title text NOT NULL, location text NOT NULL, priority text NOT NULL, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL);
+CREATE TABLE app.complaint_assignments (id uuid PRIMARY KEY, complaint_id uuid NOT NULL REFERENCES app.complaints(id), staff_id uuid NOT NULL REFERENCES app.profiles(id), assigned_by uuid REFERENCES app.profiles(id), assigned_at timestamptz NOT NULL, ended_at timestamptz);
+CREATE TABLE app.complaint_attachments (id uuid PRIMARY KEY, owner_id uuid NOT NULL REFERENCES app.profiles(id), complaint_id uuid REFERENCES app.complaints(id), storage_path text NOT NULL UNIQUE, content_type text NOT NULL, byte_size integer NOT NULL, state text NOT NULL, created_at timestamptz NOT NULL);
+CREATE TABLE app.account_audit (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, actor_id uuid REFERENCES app.profiles(id), action text NOT NULL, target text, details jsonb, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE app.auth_attempts (key text PRIMARY KEY, window_start timestamptz NOT NULL, attempts integer NOT NULL);
+CREATE TABLE app.institution_settings (id boolean PRIMARY KEY, name text NOT NULL, support_email text NOT NULL DEFAULT '', admission_instructions text NOT NULL DEFAULT '');
+CREATE TABLE app.student_admissions (email text PRIMARY KEY, enrollment_number text NOT NULL, full_name text NOT NULL, status text NOT NULL, requested_subject text, requested_issuer text, reviewed_by uuid REFERENCES app.profiles(id), created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL);
+CREATE TABLE app.staff_invites (email text PRIMARY KEY, full_name text NOT NULL, department text NOT NULL, phone text, call_enabled boolean NOT NULL, active boolean NOT NULL, created_at timestamptz NOT NULL, hostel_ids uuid[] NOT NULL DEFAULT '{}');
+CREATE TABLE app.college_credentials (identifier text PRIMARY KEY, login_alias text NOT NULL, full_name text NOT NULL, role text NOT NULL, department text, token_hash text NOT NULL, expires_at timestamptz NOT NULL, consumed_at timestamptz, user_id uuid REFERENCES app.profiles(id), issued_by uuid REFERENCES app.profiles(id));
+CREATE TABLE app.student_identity_verifications (id uuid PRIMARY KEY, user_id uuid REFERENCES app.profiles(id), status text NOT NULL, created_at timestamptz NOT NULL, details jsonb NOT NULL DEFAULT '{}');
+CREATE TABLE app.storage_policy (id integer PRIMARY KEY, policy jsonb NOT NULL DEFAULT '{}');
+CREATE TABLE app.evidence_cleanup (id uuid PRIMARY KEY, complaint_id uuid REFERENCES app.complaints(id), storage_path text NOT NULL, byte_size integer NOT NULL DEFAULT 0, due_at timestamptz NOT NULL, lease_until timestamptz, attempts integer NOT NULL DEFAULT 0, last_error text, deleted_at timestamptz);
+CREATE TABLE app.password_reset_tokens (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES app.profiles(id), token_hash text NOT NULL UNIQUE, expires_at timestamptz NOT NULL, consumed_at timestamptz, issued_by uuid REFERENCES app.profiles(id), created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE app.staff_setup_tokens (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES app.profiles(id), token_hash text NOT NULL UNIQUE, expires_at timestamptz NOT NULL, consumed_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE private.context_key (id boolean PRIMARY KEY DEFAULT true CHECK(id), secret text NOT NULL);
+CREATE FUNCTION private.check_context(p_uid uuid,p_role text,p_ver integer,p_sig text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+ SELECT EXISTS(SELECT 1 FROM private.context_key k JOIN app.profiles p ON p.id=p_uid WHERE k.id AND p.account_status='ACTIVE' AND p.role=p_role AND p.session_version=p_ver AND p_sig=encode(public.hmac(p_uid::text||':'||p_role||':'||p_ver::text,k.secret,'sha256'),'hex'))
+$$;
+REVOKE ALL ON FUNCTION private.check_context(uuid,text,integer,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.check_context(uuid,text,integer,text) TO campusfix_app;
+CREATE FUNCTION private.current_user_id() RETURNS uuid LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT CASE WHEN private.check_context(nullif(current_setting('campusfix.uid',true),'')::uuid,current_setting('campusfix.role',true),nullif(current_setting('campusfix.version',true),'')::integer,current_setting('campusfix.sig',true)) THEN nullif(current_setting('campusfix.uid',true),'')::uuid END
+$$;
+CREATE FUNCTION private.current_role() RETURNS text LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT CASE WHEN private.current_user_id() IS NOT NULL THEN current_setting('campusfix.role',true) END
+$$;
+CREATE FUNCTION app.bootstrap_admin(p_username text,p_name text,p_hash text) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE new_id uuid; BEGIN PERFORM pg_advisory_xact_lock(89377211); IF EXISTS(SELECT 1 FROM app.profiles WHERE role='admin') THEN RAISE EXCEPTION 'An administrator already exists'; END IF; INSERT INTO app.profiles(username,full_name,password_hash,role,account_status,identity_status) VALUES(lower(p_username),p_name,p_hash,'admin','ACTIVE','SELF_REGISTERED_UNVERIFIED') RETURNING id INTO new_id; INSERT INTO app.account_audit(actor_id,action,target) VALUES(new_id,'bootstrap_admin',lower(p_username)); RETURN new_id; END $$;
+REVOKE ALL ON FUNCTION app.bootstrap_admin(text,text,text) FROM PUBLIC;
+CREATE FUNCTION app.register_student(p_username text,p_name text,p_hash text,p_roll text,p_department text,p_semester integer) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE new_id uuid; BEGIN INSERT INTO app.profiles(username,full_name,password_hash,role,account_status,identity_status,roll_number,department) VALUES(lower(p_username),p_name,p_hash,'student','ACTIVE','SELF_REGISTERED_UNVERIFIED',nullif(p_roll,''),concat_ws(' / ',nullif(p_department,''),CASE WHEN p_semester IS NULL THEN NULL ELSE 'semester '||p_semester::text END)) RETURNING id INTO new_id; RETURN new_id; END $$;
+REVOKE ALL ON FUNCTION app.register_student(text,text,text,text,text,integer) FROM PUBLIC;
+CREATE FUNCTION app.lookup_login(p_username text) RETURNS TABLE(id uuid,username text,full_name text,password_hash text,role text,account_status text,session_version integer,password_reset_required boolean) LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$ SELECT p.id,p.username,p.full_name,p.password_hash,p.role,p.account_status,p.session_version,p.password_reset_required FROM app.profiles p WHERE p.username=lower(p_username) $$;
+REVOKE ALL ON FUNCTION app.lookup_login(text) FROM PUBLIC;
+CREATE OR REPLACE FUNCTION app.allow_login_attempt(p_key text) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$ DECLARE n integer; BEGIN IF p_key !~ '^[a-f0-9]{64}$' THEN RETURN false; END IF; DELETE FROM app.auth_attempts WHERE window_start<now()-interval '1 day'; INSERT INTO app.auth_attempts(key,window_start,attempts) VALUES(p_key,now(),1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN app.auth_attempts.window_start<now()-interval '15 minutes' THEN 1 ELSE app.auth_attempts.attempts+1 END,window_start=CASE WHEN app.auth_attempts.window_start<now()-interval '15 minutes' THEN now() ELSE app.auth_attempts.window_start END RETURNING attempts INTO n; RETURN n<=10; END $$;
+REVOKE ALL ON FUNCTION app.allow_login_attempt(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.allow_login_attempt(text) TO campusfix_app;
+CREATE FUNCTION app.set_request_context(p_uid uuid,p_role text,p_ver integer,p_sig text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$ BEGIN IF NOT private.check_context(p_uid,p_role,p_ver,p_sig) THEN RAISE EXCEPTION 'Invalid request context' USING ERRCODE='42501'; END IF; PERFORM set_config('campusfix.uid',p_uid::text,true); PERFORM set_config('campusfix.role',p_role,true); PERFORM set_config('campusfix.version',p_ver::text,true); PERFORM set_config('campusfix.sig',p_sig,true); END $$;
+REVOKE ALL ON FUNCTION app.set_request_context(uuid,text,integer,text) FROM PUBLIC;
+DO $$ DECLARE t text; read_expr text; BEGIN FOREACH t IN ARRAY ARRAY['profiles','hostels','hostel_floors','hostel_rooms','staff_hostels','complaints','complaint_updates','notifications','call_jobs','complaint_assignments','complaint_attachments','account_audit','auth_attempts','institution_settings','student_admissions','staff_invites','college_credentials','student_identity_verifications','storage_policy','evidence_cleanup','password_reset_tokens','staff_setup_tokens'] LOOP EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',t); read_expr := CASE t WHEN 'profiles' THEN 'id=private.current_user_id()' WHEN 'complaints' THEN '(reporter_id=private.current_user_id() OR private.current_role()=''admin'' OR (private.current_role()=''staff'' AND department=(SELECT department FROM app.profiles WHERE id=private.current_user_id())))' WHEN 'complaint_updates' THEN '(EXISTS(SELECT 1 FROM app.complaints c WHERE c.id=complaint_id AND (c.reporter_id=private.current_user_id() OR private.current_role()=''admin'' OR (private.current_role()=''staff'' AND c.department=(SELECT department FROM app.profiles WHERE id=private.current_user_id())))))' WHEN 'notifications' THEN 'user_id=private.current_user_id()' WHEN 'call_jobs' THEN '(recipient_id=private.current_user_id() OR private.current_role()=''admin'')' WHEN 'complaint_attachments' THEN '(owner_id=private.current_user_id() OR private.current_role()=''admin'')' WHEN 'staff_hostels' THEN '(profile_id=private.current_user_id() OR private.current_role()=''admin'')' WHEN 'complaint_assignments' THEN '(staff_id=private.current_user_id() OR private.current_role()=''admin'')' WHEN 'password_reset_tokens' THEN '(user_id=private.current_user_id() OR private.current_role()=''admin'')' WHEN 'staff_setup_tokens' THEN '(user_id=private.current_user_id() OR private.current_role()=''admin'')' ELSE 'private.current_role()=''admin''' END; EXECUTE format('CREATE POLICY app_access ON app.%I FOR SELECT USING (private.current_role()=''admin'' OR (%s))',t,read_expr); EXECUTE format('CREATE POLICY app_admin_write ON app.%I FOR ALL USING (private.current_role()=''admin'') WITH CHECK (private.current_role()=''admin'')',t); END LOOP; END $$;
+GRANT USAGE ON SCHEMA app,private TO campusfix_app,campusfix_bootstrap;
+GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA app TO campusfix_app;
+GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA app TO campusfix_app;
+GRANT EXECUTE ON FUNCTION app.lookup_login(text),app.set_request_context(uuid,text,integer,text),app.register_student(text,text,text,text,text,integer) TO campusfix_app;
+GRANT EXECUTE ON FUNCTION app.bootstrap_admin(text,text,text) TO campusfix_bootstrap;
+ALTER DEFAULT PRIVILEGES IN SCHEMA app GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO campusfix_app;
+COMMIT;

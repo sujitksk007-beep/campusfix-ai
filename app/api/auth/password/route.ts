@@ -35,16 +35,8 @@ export async function POST(request: Request) {
     const revoked = await db.from("profiles").update({ session_invalid_before: Math.floor(Date.now() / 1000) + 1 }).eq("id", targetUserId);
     if (revoked.error) throw new HttpError(503, "Recovery requires the pending database migrations. No password was changed.");
 
-    const changed = await db.auth.admin.updateUserById(targetUserId, { password, email_confirm: true });
+    const changed = await db.auth.admin.updateUserById(targetUserId, { password });
     if (changed.error) throw new HttpError(400, "Password could not be changed. Use a different secure password and request a new link if needed.");
-
-    if (profile.data.role === "student") {
-      try {
-        await db.rpc("complete_student_onboarding", { p_user: targetUserId, p_skip: true });
-      } catch {
-        // Fallback handled
-      }
-    }
 
     try {
       const auth = await createServerPkceClient();

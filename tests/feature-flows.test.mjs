@@ -5,6 +5,7 @@ import { loadTs } from "./load-ts.mjs";
 const http = loadTs("lib/http.ts");
 const { normalizeEmail, isBootstrapAdmin } = loadTs("lib/auth.ts", { "./http": http });
 const { canReadComplaint, allowedTransitions } = loadTs("lib/workflow.ts");
+const { listComplaints } = loadTs("lib/complaint-list.ts", { "./http": http });
 const { getVoiceConfig, verifyTwilioSignature } = loadTs("lib/calls.ts");
 
 const origin = "http://localhost:3000";
@@ -53,14 +54,16 @@ function mockDb(data = {}) {
   const hostels = data.hostels ? structuredClone(data.hostels) : structuredClone(syntheticHostels);
   const staffInvites = data.staffInvites ? structuredClone(data.staffInvites) : [];
   const complaintUpdates = data.complaintUpdates ? structuredClone(data.complaintUpdates) : [];
+  const attachments = data.attachments ? structuredClone(data.attachments) : [];
 
-  return {
+  const db = {
     from(table) {
       let rows;
       if (table === "complaints") rows = complaints;
       else if (table === "profiles") rows = profiles;
       else if (table === "hostels") rows = hostels;
       else if(table === "hostel_rooms") rows=[{id:uuid(201),hostel_id:uuid(102),floor_id:uuid(301),room:"204",block:"Main",floor:"Floor 2",active:true}];
+      else if(table === "hostel_floors") rows=[{id:uuid(301),hostel_id:uuid(102),label:"Floor 2"}];
       else if (table === "staff_invites") rows = staffInvites;
       else if (table === "complaint_updates") rows = complaintUpdates;
       else rows = [];
@@ -228,11 +231,90 @@ function mockDb(data = {}) {
       },
     },
   };
+  db.localQuery = async (statement, values = [], identity = null) => {
+    const sql = statement.replace(/\s+/g, " ").trim().toLowerCase();
+    if (sql.startsWith("select * from app.complaints where reporter_id")) {
+      const row = complaints.find(item => item.reporter_id === values[0] && item.request_id === values[1]);
+      return { rows: row ? [structuredClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+    if (sql.startsWith("select * from app.complaints where id=")) {
+      const row = complaints.find(item => item.id === values[0]);
+      const visible = row && (identity?.role === "admin" || row.reporter_id === identity?.id || (identity?.role === "staff" && row.department === identity.department && (!row.hostel_id || identity.hostel_ids?.includes(row.hostel_id))));
+      return { rows: visible ? [structuredClone(row)] : [], rowCount: visible ? 1 : 0 };
+    }
+    if (sql.startsWith("select id,complaint_id,actor_id,status,note")) return { rows: [], rowCount: 0 };
+    if (sql.startsWith("select id,recipient_id,status,attempts,last_error")) return { rows: [], rowCount: 0 };
+    if (sql.startsWith("select id,name from app.hostels")) {
+      const row = hostels.find(item => item.id === values[0] && item.active);
+      return { rows: row ? [structuredClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+    if (sql.startsWith("select id,label from app.hostel_floors")) {
+      const row = { id: uuid(301), hostel_id: uuid(102), label: "Floor 2" };
+      const found = row.id === values[0] && row.hostel_id === values[1] ? row : null;
+      return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
+    }
+    if (sql.startsWith("select id,room,block,floor from app.hostel_rooms where id")) {
+      const row = { id: uuid(201), hostel_id: uuid(102), floor_id: uuid(301), room: "204", block: "Main", floor: "Floor 2", active: true };
+      const found = row.id === values[0] && row.hostel_id === values[1] && row.floor_id === values[2] ? row : null;
+      return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
+    }
+    if (sql.startsWith("select id,room,block,floor from app.hostel_rooms where hostel_id")) {
+      const row = { id: uuid(201), hostel_id: uuid(102), floor_id: uuid(301), room: "204", block: "Main", floor: "Floor 2", active: true };
+      const found = row.hostel_id === values[0] && row.floor_id === values[1] && row.room.toLowerCase() === String(values[2]).toLowerCase() ? row : null;
+      return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
+    }
+    if (sql.startsWith("select count(*)::int as count from app.complaints")) {
+      return { rows: [{ count: complaints.filter(item => item.reporter_id === values[0]).length }], rowCount: 1 };
+    }
+    if (sql.startsWith("select id from app.complaint_attachments")) {
+      const row = attachments.find(item => item.owner_id === values[0] && item.storage_path === values[1] && item.state === "uploaded" && !item.complaint_id);
+      return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
+    }
+    if (sql.startsWith("select id from app.hostels")) {
+      const rows = hostels.filter(item => item.active && values[0].includes(item.id));
+      return { rows, rowCount: rows.length };
+    }
+    if (sql.startsWith("select id,role from app.profiles where username")) {
+      const row = profiles.find(item => (item.username ?? item.email)?.toLowerCase() === String(values[0]).toLowerCase());
+      return { rows: row ? [{ id: row.id, role: row.role }] : [], rowCount: row ? 1 : 0 };
+    }
+    if (sql.startsWith("insert into app.profiles")) {
+      const [id, username, full_name, password_hash, department, phone] = values;
+      profiles.push({ id, username, email: username, full_name, password_hash, role: "staff", account_status: "ACTIVE", active: true, department, phone, password_reset_required: true });
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.startsWith("update app.profiles set full_name")) {
+      const row = profiles.find(item => item.id === values[0]);
+      if (row) Object.assign(row, { full_name: values[1], department: values[2], phone: values[3], active: true });
+      return { rows: [], rowCount: row ? 1 : 0 };
+    }
+    if (sql.startsWith("update app.profiles set account_status='disabled'")) {
+      const row = profiles.find(item => (item.username ?? item.email)?.toLowerCase() === String(values[0]).toLowerCase() && item.role === "staff");
+      if (row) row.active = false;
+      return { rows: row ? [{ id: row.id, username: row.username ?? row.email }] : [], rowCount: row ? 1 : 0 };
+    }
+    if (sql.startsWith("select p.id,p.username as email")) return { rows: [], rowCount: 0 };
+    if (sql.startsWith("delete from app.staff_hostels")) return { rows: [], rowCount: 0 };
+    if (sql.startsWith("insert into app.staff_hostels")) return { rows: [], rowCount: 1 };
+    if (sql.startsWith("update app.staff_setup_tokens")) return { rows: [], rowCount: 0 };
+    if (sql.startsWith("insert into app.staff_setup_tokens")) return { rows: [], rowCount: 1 };
+    if (sql.startsWith("insert into app.account_audit")) return { rows: [], rowCount: 1 };
+    if (sql.startsWith("insert into app.complaints")) {
+      const [id, public_id, request_id, reporter_id, title, description, hostel_id, floor_id, room_id, room_number, location, category, department, priority, priority_reason, summary, image_path] = values;
+      const row = { id, public_id, request_id, reporter_id, title, description, hostel_id, floor_id, room_id, room_number, location, category, department, priority, priority_reason, status: "pending_approval", summary, image_path, last_actor_id: reporter_id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      complaints.push(row);
+      return { rows: [structuredClone(row)], rowCount: 1 };
+    }
+    if (sql.startsWith("update app.complaint_attachments")) return { rows: [], rowCount: 1 };
+    throw new Error(`Unexpected local SQL in test: ${statement}`);
+  };
+  return db;
 }
 
 function loadRoute(path, userProfile, db) {
   return loadTs(path, {
     "@/lib/auth-provider": { authProvider: () => "supabase" },
+    "@/lib/supabase-server": { createServiceClient: () => ({ auth: { admin: { inviteUserByEmail: async email => email.includes("mail-fail") ? ({ data: { user: null }, error: { message: "SMTP unavailable" } }) : ({ data: { user: { id: uuid(901) } }, error: null }) }, resetPasswordForEmail: async () => ({ data: {}, error: null }) } }) },
     "@/lib/http": http,
     "./http": http,
     "@/lib/auth": {
@@ -243,6 +325,21 @@ function loadRoute(path, userProfile, db) {
         }
         return { profile: structuredClone(userProfile), db, readDb: db };
       },
+    },
+    "@/lib/campusfix-session": {
+      requireAuthenticatedUser: async () => ({ identity: { id: userProfile.id, username: "synthetic", full_name: "Synthetic User", role: userProfile.role, account_status: "ACTIVE", session_version: 0 }, profile: structuredClone(userProfile) }),
+      currentCampusContext: async (roles) => {
+        if (roles && !roles.includes(userProfile.role)) throw new http.HttpError(403, "Forbidden");
+        return { identity: { id: userProfile.id, username: "synthetic", full_name: "Synthetic User", role: userProfile.role, account_status: "ACTIVE", session_version: 0 }, profile: structuredClone(userProfile) };
+      },
+    },
+    "@/lib/database": {
+      withIdentity: (identity, operation) => operation({ query: (statement, values) => db.localQuery(statement, values, { ...identity, department: userProfile.department, hostel_ids: (userProfile.staff_hostels ?? []).map(item => item.hostel_id) }) }),
+      hashPassword: async () => "$argon2id$synthetic-test-hash",
+      normalizeUsername: value => normalizeEmail(value),
+    },
+    "@/lib/campusfix-complaints": {
+      listCampusComplaints: (_identity, profile, url) => listComplaints(db, profile, url),
     },
     "@/lib/calls": {
       processCallQueue: async () => {},
@@ -342,6 +439,22 @@ test("Flow 3: Complaint creation blocks unselected hostel, persists non-Aryabhat
   assert.equal(fetched.title, "Broken window in room 204");
 });
 
+test("Room is optional: blank text-only and custom room with optional photo both submit", async () => {
+  for(const [room_number,image_path] of [[null,null],["305",`${syntheticUsers.student1.id}/123e4567-e89b-42d3-a456-426614174000.webp`]]){
+    const db=mockDb({attachments:image_path?[{id:uuid(401),owner_id:syntheticUsers.student1.id,storage_path:image_path,state:"uploaded",complaint_id:null}]:[]});
+    db.storage={from:()=>({list:async(folder,options)=>({data:[{name:options.search}],error:null})})};
+    const route=loadRoute("app/api/complaints/route.ts",syntheticUsers.student1,db);
+    const response=await route.POST(new Request(`${origin}/api/complaints`,{method:"POST",headers:{"Content-Type":"application/json",Origin:origin},body:JSON.stringify({title:"Room optional report",description:"The issue needs repair as soon as possible.",hostel_id:uuid(102),floor_id:uuid(301),room_id:null,room_number,image_path})}));
+    assert.equal(response.status,201,await response.clone().text());
+    const complaint=(await response.json()).complaint;
+    assert.equal(complaint.room_id,null);
+    assert.equal(complaint.room_number,room_number);
+    assert.match(complaint.location,/Brahmaputra Hostel/);
+    if(room_number)assert.match(complaint.location,/Room 305/);
+    assert.equal(complaint.image_path,image_path);
+  }
+});
+
 // -----------------------------------------------------------------------------
 // FLOW 4: Student cannot list, open or retrieve another student's complaint or image
 // -----------------------------------------------------------------------------
@@ -363,7 +476,7 @@ test("Flow 4: Student cannot list, open or retrieve another student's complaint"
 
   // Student 2 lists complaints -> empty
   const listRoute = loadRoute("app/api/complaints/route.ts", syntheticUsers.student2, db);
-  const listRes = await listRoute.GET();
+  const listRes = await listRoute.GET(new Request(`${origin}/api/complaints`));
   assert.equal(listRes.status, 200);
   const listData = await listRes.json();
   assert.equal(listData.complaints.length, 0);
@@ -454,7 +567,7 @@ test("Flow 6: Admin oversees complaints; removes staff without destroying histor
 
   // 1. Admin can see complaint
   const adminListRoute = loadRoute("app/api/complaints/route.ts", syntheticUsers.admin, db);
-  const adminListRes = await adminListRoute.GET();
+  const adminListRes = await adminListRoute.GET(new Request(`${origin}/api/complaints`));
   assert.equal(adminListRes.status, 200);
   assert.equal((await adminListRes.json()).complaints.length, 1);
 
@@ -469,7 +582,7 @@ test("Flow 6: Admin oversees complaints; removes staff without destroying histor
   assert.equal(delRes.status, 200);
 
   // 3. Historical complaint record is STILL intact
-  const verifyDbReq = await adminListRoute.GET();
+  const verifyDbReq = await adminListRoute.GET(new Request(`${origin}/api/complaints`));
   assert.equal(verifyDbReq.status, 200);
   const verifyComplaints = (await verifyDbReq.json()).complaints;
   assert.equal(verifyComplaints.length, 1);
@@ -478,13 +591,13 @@ test("Flow 6: Admin oversees complaints; removes staff without destroying histor
 });
 
 // -----------------------------------------------------------------------------
-// FLOW 7: Staff invitation delivery handling and provider failure
+// FLOW 7: Staff invitation setup link
 // -----------------------------------------------------------------------------
-test("Flow 7: College staff invitation is saved without depending on email delivery", async () => {
+test("Flow 7: College staff invitation returns a one-time setup link", async () => {
   const db = mockDb();
   const staffRoute = loadRoute("app/api/admin/staff/route.ts", syntheticUsers.admin, db);
 
-  // 1. Provider failure case (e.g. rate limit or bad address)
+  // 1. New local Staff account is saved and receives a setup link.
   const failReq = new Request(`${origin}/api/admin/staff`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: origin },
@@ -498,10 +611,10 @@ test("Flow 7: College staff invitation is saved without depending on email deliv
   const failRes = await staffRoute.POST(failReq);
   assert.equal(failRes.status, 201);
   const failJson = await failRes.json();
-  assert.equal(failJson.invite_error, undefined);
   assert.equal(failJson.activation_required, true);
+  assert.match(failJson.invitation_url, /^https?:\/\/[^/]+\/staff\/setup\?token=/);
 
-  // 2. Successful delivery case
+  // 2. A second Staff account also receives a unique setup link.
   const successReq = new Request(`${origin}/api/admin/staff`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: origin },
@@ -515,8 +628,17 @@ test("Flow 7: College staff invitation is saved without depending on email deliv
   const successRes = await staffRoute.POST(successReq);
   assert.equal(successRes.status, 201);
   const successJson = await successRes.json();
-  assert.equal(successJson.invite_error, undefined);
+  assert.match(successJson.invitation_url, /^https?:\/\/[^/]+\/staff\/setup\?token=/);
   assert.equal(successJson.staff.email, "good_tech@example.com");
+
+  const failedDelivery = await staffRoute.POST(new Request(`${origin}/api/admin/staff`, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: origin },
+    body: JSON.stringify({ name: "Mail fallback", email: "mail-fail@example.com", department: "IT Services", hostel_ids: [uuid(101)] }),
+  }));
+  const fallbackJson = await failedDelivery.json();
+  assert.equal(failedDelivery.status, 201);
+  assert.match(fallbackJson.invite_error, /Email delivery failed/);
+  assert.match(fallbackJson.invitation_url, /^https?:\/\/[^/]+\/staff\/setup\?token=/);
 });
 
 // -----------------------------------------------------------------------------
@@ -579,7 +701,7 @@ test("Flow 10: Staff bilingual dictionary covers core queue keys without logout"
     "Mark Completed": { en: "Mark Completed", hi: "पूरा हुआ मार्क करें" },
   };
 
-  for (const [key, trans] of Object.entries(DICT)) {
+  for (const trans of Object.values(DICT)) {
     assert.ok(trans.en.length > 0);
     assert.ok(trans.hi.length > 0);
     assert.notEqual(trans.en, trans.hi);

@@ -9,23 +9,62 @@ export class HttpError extends Error {
 
 export function errorResponse(error: unknown) {
   const status = error instanceof HttpError ? error.status : 500;
-  const message = error instanceof HttpError ? error.message : "The request could not be completed. Please try again.";
   const requestId = crypto.randomUUID();
+  const message = error instanceof HttpError ? error.message : `The request could not be completed. Please try again. Reference: ${requestId}`;
   if (status >= 500) console.error(JSON.stringify({ event: "api_failure", requestId, status }));
   return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store", "X-Request-ID": requestId } });
 }
 
-/** Cookie-authenticated writes accept only a browser Origin matching this deployment. */
-export function assertSameOrigin(request: Request) {
-  let expected: string;
+function parseOrigin(raw: string | undefined): URL | null {
+  if (!raw) return null;
   try {
-    expected = new URL(process.env.APP_URL || request.url).origin;
+    const parsed = new URL(raw.trim());
+    if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+      return null;
+    }
+    return parsed;
   } catch {
+    return null;
+  }
+}
+
+/** Cookie-authenticated writes accept configured origins (and localhost/127.0.0.1/Host in development). */
+export function assertSameOrigin(request: Request) {
+  const isDev = process.env.NODE_ENV === "development";
+  const expected = parseOrigin(process.env.APP_URL);
+  if (!isDev && !expected) {
     throw new HttpError(503, "The application URL is not configured correctly.");
   }
+
   const origin = request.headers.get("origin");
-  if (!origin || origin !== expected || request.headers.get("sec-fetch-site") === "cross-site") {
-    throw new HttpError(403, "This request must be sent from the CampusFix application.");
+  if (!origin) throw new HttpError(403, "This request is missing the required Origin header. Reload CampusFix and try again.");
+  if (request.headers.get("sec-fetch-site") === "cross-site") throw new HttpError(403, "Cross-site requests are not allowed.");
+
+  const received = parseOrigin(origin);
+  if (!received) {
+    throw new HttpError(403, "The request Origin header is invalid.");
+  }
+
+  const allowedOrigins = new Set<string>();
+  if (expected) allowedOrigins.add(expected.origin);
+  const publicAppUrl = parseOrigin(process.env.NEXT_PUBLIC_APP_URL);
+  if (publicAppUrl) allowedOrigins.add(publicAppUrl.origin);
+
+  if (isDev) {
+    allowedOrigins.add("http://localhost:3000");
+    allowedOrigins.add("http://127.0.0.1:3000");
+    const hostHeader = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0].trim();
+    if (hostHeader && /^[a-z0-9.-]+(?::\d{1,5})?$/i.test(hostHeader)) {
+      const proto = (request.headers.get("x-forwarded-proto") || received.protocol.replace(":", "")).split(",")[0].trim().toLowerCase();
+      if (proto === "http" || proto === "https") {
+        allowedOrigins.add(`${proto}://${hostHeader.toLowerCase()}`);
+      }
+    }
+  }
+
+  if (!allowedOrigins.has(received.origin)) {
+    const fallbackOrigin = expected?.origin ?? "http://localhost:3000";
+    throw new HttpError(403, `Origin mismatch. Open CampusFix at ${fallbackOrigin} and try again.`);
   }
 }
 

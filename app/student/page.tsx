@@ -4,6 +4,7 @@ import { type Complaint } from "@/components/api";
 import { AppShell } from "@/components/AppShell";
 import { Loading } from "@/components/UI";
 import Link from "next/link";
+import Image from "next/image";
 import { Plus, Clock, CheckCircle2, AlertCircle, Loader2, ArrowRight, Camera } from "lucide-react";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof Clock }> = {
@@ -28,7 +29,7 @@ function ComplaintCard({ c }: { c: Complaint }) {
       {c.image_path && (
         <div style={{ flexShrink: 0, width: "100px", height: "100px", borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center" }}>
           {isDirectImage ? (
-            <img src={c.image_path} alt="Thumbnail" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            <Image src={c.image_path} alt="Thumbnail" width={100} height={100} unoptimized style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           ) : (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.25rem", color: "var(--muted)", fontSize: "0.75rem" }}>
               <Camera size={24} />
@@ -49,7 +50,7 @@ function ComplaintCard({ c }: { c: Complaint }) {
         </div>
         <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem", lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{c.description}</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "1.25rem", color: "var(--muted)", fontSize: "0.82rem", alignItems: "center" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>📍 {c.location}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>📍 {c.location || (c.room_number ? `Room ${c.room_number}` : "Not specified")}</span>
           <span style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>🏢 {c.department}</span>
           <span style={{ display: "flex", alignItems: "center", gap: "0.25rem", color: c.priority === "critical" ? "var(--red)" : "inherit" }}>⚡ Priority: <strong style={{ textTransform: "capitalize" }}>{c.priority}</strong></span>
           <span style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>📅 {dateStr}</span>

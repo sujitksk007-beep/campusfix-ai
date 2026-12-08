@@ -26,7 +26,7 @@ export async function getVerifiedRecoverySession(): Promise<{ userId: string; se
     const expected = sign(payload);
     if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString());
-    if (typeof parsed.userId !== "string" || parsed.expires <= Date.now()) return null;
+    if (typeof parsed.userId !== "string" || typeof parsed.sessionId !== "string" || !parsed.sessionId || parsed.sessionId.startsWith("direct-recovery-") || parsed.expires <= Date.now()) return null;
     return { userId: parsed.userId, sessionId: parsed.sessionId || "" };
   } catch {
     return null;

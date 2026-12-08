@@ -1,57 +1,44 @@
 "use client";
 import { useEffect, useState } from "react";
+import { signIn } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api } from "./api";
 import { AuthFrame } from "./AuthFrame";
-type Mode = "login" | "register" | "recover" | "invite" | "reverify";
-export default function CollegeLogin({ initialMode = "login" }: { initialMode?: Mode }) {
-  const [mode, setMode] = useState<Mode>(initialMode), [email, setEmail] = useState("");
-  const [credential, setCredential] = useState(""), [error, setError] = useState(""), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
+
+export default function CollegeLogin() {
+  const router = useRouter();
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false), [showPassword, setShowPassword] = useState(false);
   useEffect(() => {
-    // Synchronize the browser-only private fragment, including same-page invitation links.
-    function readLocation() {
-      setReady(true);
-      const hash = new URLSearchParams(window.location.hash.slice(1));
-      if (hash.get("invite")) { setMode("invite"); setCredential(hash.get("invite")!); setEmail(hash.get("email") || ""); setError(""); setMessage(""); history.replaceState(null, "", window.location.pathname); }
-      const problem = new URLSearchParams(window.location.search).get("error");
-      if (problem) setError(problem.slice(0, 300));
+    // Supabase may fall back to its configured Site URL when the requested
+    // callback URL is missing from its redirect allowlist. Preserve the
+    // recovery token and route it through the same verified recovery flow.
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    if (fragment.get("type") === "recovery" && fragment.get("access_token")) {
+      window.location.replace(`/auth/email-session?flow=recovery${window.location.hash}`);
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Browser URL synchronization cannot run during SSR; scrub private fragments immediately.
-    readLocation();
-    window.addEventListener("hashchange", readLocation);
-    return () => window.removeEventListener("hashchange", readLocation);
   }, []);
-  function switchMode(next: Mode) { setMode(next); setMessage(""); setError(""); }
-  const title = { login: "Welcome back", register: "Welcome to Campus Fix", recover: "Recover your account", invite: "Accept your staff invitation", reverify: "Verify your college email" }[mode];
-  return <AuthFrame title={title}>
-    <h2>{mode === "login" ? "Sign in to Campus Fix" : title}</h2>
-    <p className="auth-form-note">National Institute of Technology Patna</p>
-    <p className="auth-form-note">{mode === "register" ? "Verify your college email with a secure link, then create your password." : ""}</p>
+  return <AuthFrame title="Sign in to CampusFix">
+    <h2>Sign in to CampusFix</h2>
+    <p className="auth-form-note">Use the username and password for your CampusFix account.</p>
     <form className="account-form" onSubmit={async event => {
-      event.preventDefault(); const form = new FormData(event.currentTarget); setBusy(true); setError(""); setMessage("");
+      event.preventDefault(); setBusy(true); setError("");
+      const data = new FormData(event.currentTarget);
       try {
-        const path = mode === "invite" ? "college" : mode === "register" ? "register" : mode === "recover" ? "recover" : mode === "reverify" ? "reverify" : "login";
-        const body = mode === "invite" ? { identifier: email, credential, password: form.get("password") } : { email, ...(["recover","register"].includes(mode) ? {} : { password: form.get("password") }), ...(mode === "reverify" ? { new_email: form.get("new_email") } : {}) };
-        const result = await api<{ role?: string; message?: string; redirect?: string; redirectTo?: string }>(`/api/auth/${path}`, { method: "POST", body: JSON.stringify(body) });
-        if (result.redirect) window.location.assign(result.redirect);
-        else if (result.redirectTo) window.location.assign(result.redirectTo);
-        else if (result.role && ["student", "staff", "admin"].includes(result.role)) window.location.assign(`/${result.role}`);
-        else setMessage(result.message || "Request completed.");
-      } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to complete your request."); }
+        const result = await signIn("credentials", { username: data.get("username"), password: data.get("password"), redirect: false });
+        if (result?.error || !result?.ok) { setError("Invalid username or password."); return; }
+        const response = await fetch("/api/me", { cache: "no-store" });
+        if (!response.ok) { setError("Sign in could not be completed."); return; }
+        const session = await response.json();
+        router.replace(`/${session.profile.role}`);
+      } catch { setError("Sign in could not be completed. Try again."); }
       finally { setBusy(false); }
     }}>
-      <label>{mode === "register" ? "College Email Address" : "Email address"}<input type="email" name="email" required disabled={!ready} autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} placeholder={mode === "register" ? "yourname@nitp.ac.in" : "Your registered email"} /></label>
-      {mode === "reverify" && <label>New college email<input type="email" name="new_email" required placeholder="yourname@nitp.ac.in" /><span className="auth-form-note">Enter your existing account email above. Confirm both inboxes, then ask the administrator to finalize linking while preserving your complaints.</span></label>}
-      {!["recover","register"].includes(mode) && <label>{["login", "reverify"].includes(mode) ? "Password" : "Choose a password"}<input name="password" type="password" required minLength={12} maxLength={128} autoComplete={["login", "reverify"].includes(mode) ? "current-password" : "new-password"} /><span className="auth-form-note">Use 12–128 characters.</span></label>}
-      {mode === "register" && <p className="auth-form-note">Only official @nitp.ac.in accounts are permitted for Student access. Create your password after identity verification.</p>}
-      {mode === "invite" && <p className="auth-form-note">This private invitation expires after 48 hours and can be used once. Ask your administrator for a new link if it has expired.</p>}
+      <label>Username<input name="username" type="text" required minLength={3} maxLength={64} autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
+      <label>Password<span className="password-control"><input name="password" type={showPassword ? "text" : "password"} required autoComplete="current-password" /><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button></span></label>
       {error && <p role="alert" className="auth-form-error">{error}</p>}
-      {message && <p role="status">{message}</p>}
-      <button className="button primary" disabled={busy || !ready}>{busy ? "Please wait…" : { login: "Sign In", register: "Send Verification Link", recover: "Request recovery email", invite: "Set password & activate", reverify: "Verify new college email" }[mode]}</button>
+      <button className="button primary" disabled={busy}>{busy ? "Please wait…" : "Sign In"}</button>
     </form>
-    <div className="auth-form-links">{mode === "login" ? <><Link href="/signup">Create Student Account</Link><button type="button" onClick={() => switchMode("recover")}>Forgot Password?</button></> : <Link href="/login" onClick={() => switchMode("login")}>{mode === "register" ? "Already Registered? Sign In" : "Back to Sign In"}</Link>}</div>
-    <p className="auth-form-note">Staff accounts are invited by an administrator. Administrator access is provisioned privately. Your dashboard is selected securely after sign-in.</p>
-    {mode === "login" && <button className="button secondary" onClick={() => switchMode("reverify")}>Existing student with a different email?</button>}
+    <div className="auth-form-links"><Link href="/signup">Create Student Account</Link><Link href="/forgot-password">Reset / Forgot password?</Link></div>
+    <p className="auth-form-note">Staff accounts are created by an administrator.</p>
   </AuthFrame>;
 }

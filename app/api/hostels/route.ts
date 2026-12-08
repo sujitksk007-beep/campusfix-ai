@@ -1,18 +1,13 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/auth";
+import { withIdentity } from "@/lib/database";
 import { errorResponse } from "@/lib/http";
-import { databaseError } from "@/lib/validation";
 export async function GET() {
   try {
-    const { readDb: db } = await requireUser();
-    const { data: hostels, error } = await db.from("hostels")
-      .select("*")
-      .eq("active", true)
-      .order("name");
-    
-    if (error) databaseError(error);
-    return NextResponse.json({ hostels: hostels || [] });
-  } catch (error) { 
-    return errorResponse(error); 
+    const { requireAuthenticatedUser } = await import("@/lib/campusfix-session");
+    const { identity } = await requireAuthenticatedUser();
+    const result = await withIdentity(identity, client => client.query("select id,name,description,active,created_at from app.hostels where active=true order by name"));
+    return NextResponse.json({ hostels: result.rows }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    return errorResponse(error);
   }
 }

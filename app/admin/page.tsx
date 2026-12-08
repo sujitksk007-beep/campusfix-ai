@@ -72,7 +72,7 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
           <h3 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text)', marginBottom: '0.25rem' }}>{issue.title}</h3>
           <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '0.5rem' }}>{issue.description}</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', color: 'var(--muted)', fontSize: '0.85rem' }}>
-            <span>📍 {issue.location}</span>
+            <span>📍 {issue.location || (issue.room_number ? `Room ${issue.room_number}` : "Not specified")}</span>
             <span>🏷️ {issue.category}</span>
             <span>🏢 {issue.department}</span>
           </div>
@@ -161,6 +161,12 @@ export default function AdminDashboard() {
           <Plus size={16} /> Manage Staff
         </Link>
       </div>
+
+      <section className="issue-card recovery-dashboard-card">
+        <div><span className="eyebrow">ACCOUNT SECURITY</span><h2>Password reset requests</h2>
+          <p>Verify the account holder through an approved campus channel before issuing a one-time offline reset code.</p></div>
+        <Link className="button secondary" href="/admin/password-resets">Review recovery requests</Link>
+      </section>
 
       {loading && !data ? (
         <Loading />

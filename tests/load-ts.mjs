@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+process.env.APP_URL ??= "http://localhost:3000";
 
 /** Compile application TS in memory for node:test. Overrides isolate real network/auth dependencies. */
 export function loadTs(relativePath, overrides = {}) {

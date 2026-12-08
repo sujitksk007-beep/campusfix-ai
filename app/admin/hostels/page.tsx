@@ -1,124 +1,95 @@
 "use client";
+
 import { AppShell } from "@/components/AppShell";
-import { Building2, Plus, Loader2 } from "lucide-react";
+import { Building2, Plus } from "lucide-react";
 import { useApi, api, type Hostel } from "@/components/api";
 import { useState } from "react";
 import { Loading } from "@/components/UI";
 
+type HostelForm = { name: string; category: string; floor_numbering: "ground" | "one" };
+const emptyForm: HostelForm = { name: "", category: "Boys Hostel", floor_numbering: "ground" };
+
 export default function HostelsPage() {
   const { data, loading, error, refresh } = useApi<{ hostels: Hostel[] }>("/api/admin/hostels");
-  
-  const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ name: "", category: "Boys Hostel",floor_numbering:"ground" });
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Hostel | null>(null);
+  const [form, setForm] = useState<HostelForm>(emptyForm);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [notice, setNotice] = useState("");
+  const hostels = data?.hostels ?? [];
 
-  const hostels = data?.hostels || [];
-  
-  // Categorize hostels
-  const boysHostels = hostels.filter(h => h.description === "Boys Hostel");
-  const girlsHostels = hostels.filter(h => h.description === "Girls Hostel");
-  const otherHostels = hostels.filter(h => h.description !== "Boys Hostel" && h.description !== "Girls Hostel");
+  function openCreate() {
+    setEditing(null); setForm(emptyForm); setFormError(""); setNotice(""); setFormOpen(true);
+  }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setFormError("");
+  function openEdit(hostel: Hostel) {
+    setEditing(hostel);
+    setForm({ name: hostel.name, category: hostel.description || "Boys Hostel", floor_numbering: hostel.floor_numbering || "ground" });
+    setFormError(""); setNotice(""); setFormOpen(true);
+  }
+
+  async function saveHostel(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true); setFormError(""); setNotice("");
     try {
-      await api("/api/admin/hostels", {
-        method: "POST",
-        body: JSON.stringify({ name: form.name, description: form.category,floor_numbering:form.floor_numbering })
-      });
-      refresh();
-      setAdding(false);
-      setForm({ name: "", category: "Boys Hostel",floor_numbering:"ground" });
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Failed to add hostel.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
+      if (editing) {
+        await api(`/api/hostels/${editing.id}`, { method: "PATCH", body: JSON.stringify({ name: form.name, description: form.category }) });
+        setNotice("Hostel details saved.");
+      } else {
+        await api("/api/admin/hostels", { method: "POST", body: JSON.stringify({ name: form.name, description: form.category, floor_numbering: form.floor_numbering }) });
+        setNotice("Hostel created with its eight floors.");
+      }
+      setFormOpen(false); setEditing(null); setForm(emptyForm); await refresh();
+    } catch (failure) {
+      setFormError(failure instanceof Error ? failure.message : "The hostel could not be saved.");
+    } finally { setSubmitting(false); }
+  }
 
-  const renderHostelGrid = (list: Hostel[], title: string, accentColor: string) => {
-    if (list.length === 0) return null;
-    return (
-      <div style={{ marginBottom: "3rem" }}>
-        <h2 style={{ fontSize: "1.25rem", fontWeight: 600, color: "var(--text)", marginBottom: "1.25rem", borderBottom: `2px solid ${accentColor}`, paddingBottom: "0.5rem", display: "inline-block" }}>{title}</h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))", gap: "1.5rem" }}>
-          {list.map((h) => (
-            <div key={h.id} style={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: "12px", padding: "1.5rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                <span style={{ background: `${accentColor}20`, borderRadius: "8px", padding: "10px", display: "grid", placeItems: "center" }}>
-                  <Building2 size={22} color={accentColor} />
-                </span>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: "1.1rem", color: "var(--text)" }}>{h.name}</h3>
-                  <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.85rem" }}>{h.description} · {h.active ? "Active" : "Archived"}</p>
-                  <button className="button secondary" onClick={async()=>{const name=window.prompt("Hostel name",h.name);if(!name)return;try{await api(`/api/hostels/${h.id}`,{method:"PATCH",body:JSON.stringify({name})});refresh();}catch(e){setFormError(e instanceof Error?e.message:"Update failed.");}}}>Edit name</button>
-                  <button className="button secondary" onClick={async()=>{if(!window.confirm(h.active?"Archive this hostel? Active complaints and assigned students must be cleared first. History is preserved.":"Restore this hostel to student selections?"))return;try{await api(`/api/hostels/${h.id}`,{method:"PATCH",body:JSON.stringify({active:!h.active})});refresh();}catch(e){setFormError(e instanceof Error?e.message:"Update failed.");}}}>{h.active?"Archive hostel":"Restore hostel"}</button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
+  async function toggleArchive(hostel: Hostel) {
+    setFormError(""); setNotice("");
+    try {
+      await api(`/api/hostels/${hostel.id}`, { method: "PATCH", body: JSON.stringify({ active: !hostel.active }) });
+      setNotice(hostel.active ? "Hostel archived. Its history was preserved." : "Hostel restored.");
+      await refresh();
+    } catch (failure) { setFormError(failure instanceof Error ? failure.message : "The hostel status could not be changed."); }
+  }
 
   return (
     <AppShell role="admin">
-      <div className="workspace-header">
-        <div>
-          <h1>Hostels & Buildings</h1>
-          <p>Manage campus residential buildings.</p>
-        </div>
-        <button onClick={() => setAdding(!adding)} className="button primary">
-          <Plus size={16} /> Add Hostel
-        </button>
-      </div>
+      <section className="hostel-management">
+        <header className="hostel-management-header">
+          <div><span className="eyebrow">Campus operations</span><h1>Hostels &amp; Buildings</h1><p>Manage residential buildings, floor layouts and availability.</p></div>
+          <button onClick={openCreate} className="button primary"><Plus size={16} /> Add Hostel</button>
+        </header>
 
-      {formError && <p role="alert">{formError}</p>}
-      {adding && (
-        <div style={{ background: "var(--card)", padding: "24px", borderRadius: "12px", border: "1px solid var(--line)", marginBottom: "2rem" }}>
-          <h2 style={{ fontSize: "1.1rem", marginBottom: "1.5rem" }}>Add New Hostel</h2>
-          {formError && <div style={{ color: "#E50914", padding: "10px", background: "#E5091410", borderRadius: "8px", marginBottom: "1rem" }}>{formError}</div>}
-          <label>Floor numbering<select value={form.floor_numbering} onChange={e=>setForm({...form,floor_numbering:e.target.value})}><option value="ground">Ground Floor + Floors 1–7</option><option value="one">Floors 1–8</option></select></label><form onSubmit={handleSubmit} style={{ display: "flex", gap: "1rem", alignItems: "flex-end", flexWrap: "wrap" }}>
-            <div style={{ flex: 1, minWidth: "200px" }}>
-              <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--muted)", marginBottom: "0.5rem" }}>Hostel Name</label>
-              <input required value={form.name} onChange={e => setForm({...form, name: e.target.value})} placeholder="e.g. Gargi Bhavan" style={{ width: "100%", padding: "0.7rem", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)" }} />
-            </div>
-            <div style={{ flex: 1, minWidth: "200px" }}>
-              <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--muted)", marginBottom: "0.5rem" }}>Category</label>
-              <select value={form.category} onChange={e => setForm({...form, category: e.target.value})} style={{ width: "100%", padding: "0.7rem", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)" }}>
-                <option value="Boys Hostel">Boys Hostel</option>
-                <option value="Girls Hostel">Girls Hostel</option>
-                <option value="Academic Block">Academic Block</option>
-                <option value="Staff Quarters">Staff Quarters</option>
-              </select>
-            </div>
-            <button type="submit" disabled={submitting} className="button primary" style={{ minWidth: "120px" }}>
-              {submitting ? <Loader2 size={16} className="spin" /> : "Save"}
-            </button>
+        {(formError || error) && <p className="hostel-message hostel-message-error" role="alert">{formError || error}</p>}
+        {notice && <p className="hostel-message hostel-message-success" role="status">{notice}</p>}
+
+        {formOpen && <section className="hostel-form-card" aria-labelledby="hostel-form-heading">
+          <div className="hostel-form-heading"><div><span className="eyebrow">{editing ? "Update details" : "New building"}</span><h2 id="hostel-form-heading">{editing ? "Edit hostel" : "Add a hostel or building"}</h2></div><button className="button secondary" type="button" onClick={() => { setFormOpen(false); setEditing(null); setFormError(""); }}>Cancel</button></div>
+          <form className="hostel-form-grid" onSubmit={saveHostel}>
+            <label>Hostel name<input value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} minLength={2} maxLength={120} placeholder="e.g. Gargi Bhavan" required autoComplete="organization" /></label>
+            <label>Category<select value={form.category} onChange={event => setForm({ ...form, category: event.target.value })} required>
+              <option value="Boys Hostel">Boys Hostel</option><option value="Girls Hostel">Girls Hostel</option><option value="Academic Block">Academic Block</option><option value="Staff Quarters">Staff Quarters</option>
+            </select></label>
+            {!editing && <label>Floor configuration<select value={form.floor_numbering} onChange={event => setForm({ ...form, floor_numbering: event.target.value as HostelForm["floor_numbering"] })} required>
+              <option value="ground">Ground Floor + Floors 1–7</option><option value="one">Floors 1–8</option>
+            </select><small>Eight floor records are created with the hostel.</small></label>}
+            <div className="hostel-form-actions"><button className="button primary" disabled={submitting}>{submitting ? "Saving…" : editing ? "Save changes" : "Create hostel"}</button></div>
           </form>
-        </div>
-      )}
+        </section>}
 
-      {loading ? (
-        <Loading />
-      ) : error ? (
-        <div style={{ color: "#E50914" }}>{error}</div>
-      ) : hostels.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "4rem 2rem", color: "var(--muted)" }}>
-          <p>No hostels found.</p>
-        </div>
-      ) : (
-        <>
-          {renderHostelGrid(boysHostels, "Boys Hostels", "#3b82f6")}
-          {renderHostelGrid(girlsHostels, "Girls Hostels", "#e879f9")}
-          {renderHostelGrid(otherHostels, "Other Buildings", "#64748b")}
-        </>
-      )}
+        {loading ? <div className="hostel-loading"><Loading message="Loading hostel records…" /></div> : error ? null : hostels.length === 0 ? (
+          <section className="hostel-empty-state"><Building2 size={30} /><h2>No hostels yet</h2><p>Add a campus hostel or building to begin managing floors and rooms.</p><button className="button primary" onClick={openCreate}><Plus size={16} /> Add first hostel</button></section>
+        ) : <div className="hostel-card-grid">{hostels.map(hostel => <article className="hostel-card" key={hostel.id}>
+          <div className="hostel-card-title"><span className="hostel-icon"><Building2 size={20} /></span><div><h2>{hostel.name}</h2><p>{hostel.description || "Building"}</p></div><span className={`hostel-status ${hostel.active ? "is-active" : "is-archived"}`}>{hostel.active ? "Active" : "Archived"}</span></div>
+          <dl className="hostel-metadata"><div><dt>Floor layout</dt><dd>{hostel.floor_numbering === "one" ? "Floors 1–8" : "Ground Floor + Floors 1–7"}</dd></div><div><dt>Floors</dt><dd>{hostel.floor_count ?? hostel.floors?.length ?? 0}</dd></div><div><dt>Rooms</dt><dd>{hostel.room_count ?? 0}</dd></div></dl>
+          {hostel.floors?.length ? <p className="hostel-floor-summary">{hostel.floors.map(floor => floor.label).join(" · ")}</p> : null}
+          <div className="hostel-card-actions"><button className="button secondary" onClick={() => openEdit(hostel)}>Edit details</button><button className="button secondary" onClick={() => void toggleArchive(hostel)}>{hostel.active ? "Archive" : "Restore"}</button></div>
+        </article>)}</div>}
+      </section>
     </AppShell>
   );
 }
-

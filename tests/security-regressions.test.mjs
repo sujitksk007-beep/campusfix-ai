@@ -22,29 +22,25 @@ async function withEnv(values, fn) {
   }
 }
 
-test("signed-out callback reaches its handler; protected redirects retain refreshed cookies without leaking tokens", async () => {
-  await withEnv({ NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co", NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-key" }, async () => {
-    const { proxy } = loadTs("proxy.ts", {
-      "./lib/auth-provider": { authProvider: () => "supabase" },
-      "@supabase/ssr": {
-        createServerClient: (_url, _key, options) => ({ auth: {
-          getClaims: async () => {
-            options.cookies.setAll([{ name: "test-session", value: "", options: { maxAge: 0, path: "/" } }]);
-            return { data: { claims: null } };
-          },
-        } }),
-      },
-    });
-    for (const query of ["code=test-code", "token_hash=test-hash&type=invite"]) {
-      const response = await proxy(new NextRequest(`http://localhost:3000/auth/callback?${query}`));
-      assert.equal(response.status, 200);
-      assert.equal(response.headers.get("location"), null);
-    }
-    const redirect = await proxy(new NextRequest("http://localhost:3000/student?code=private-token"));
-    assert.equal(redirect.status, 307);
-    assert.equal(redirect.headers.get("location"), "http://localhost:3000/login");
-    assert.match(redirect.headers.get("set-cookie"), /test-session=/);
+test("proxy defers Auth.js runtime loading and redirects signed-out requests without leaking query tokens", async () => {
+  const { proxy } = loadTs("proxy.ts", {"./auth":{auth:async()=>null}});
+  for(const path of ["/student?code=private-token","/admin?token_hash=secret"]){
+    const redirect=await proxy(new NextRequest(`http://localhost:3000${path}`));
+    assert.equal(redirect.status,307);
+    assert.equal(redirect.headers.get("location"),"http://localhost:3000/login");
+    assert.equal(redirect.headers.get("set-cookie"),null);
+  }
+  const publicLogin=await proxy(new NextRequest("http://localhost:3000/login"));
+  assert.equal(publicLogin.status,200);
+});
+
+test("proxy rechecks the live role, account status and session version before allowing protected routes", async () => {
+  const { proxy }=loadTs("proxy.ts",{
+    "./auth":{auth:async()=>({user:{id:"student-id",username:"student1",role:"admin",sessionVersion:3}})},
+    "./lib/database":{lookupLogin:async()=>({id:"student-id",username:"student1",role:"student",account_status:"ACTIVE",session_version:4})},
   });
+  const response=await proxy(new NextRequest("http://localhost:3000/admin/users"));
+  assert.equal(response.status,307);assert.equal(response.headers.get("location"),"http://localhost:3000/login");
 });
 
 const credentials = { TWILIO_ACCOUNT_SID: "AC00000000000000000000000000000000", TWILIO_AUTH_TOKEN: "test-token", TWILIO_WHATSAPP_NUMBER: "+919999999999" };

@@ -7,9 +7,13 @@ const owner='00000000-0000-4000-8000-000000000001';
 const origin='http://localhost:3000';
 function harness(failUpload=false) {
   const records=[],uploads=[];
-  const db={rpc:async(name,args)=>{assert.equal(name,"reserve_evidence");records.push({storage_path:args.p_path,owner_id:args.p_owner});return {error:null};},from:()=>({insert:async row=>{records.push(row);return{error:null};}}),storage:{from:bucket=>({upload:async(path,bytes,options)=>{uploads.push({bucket,path,size:bytes.length,options});return{error:failUpload?{message:'Simulated disconnected storage'}:null};}})}};
-  const {POST}=loadTs('app/api/uploads/route.ts',{'@/lib/auth':{requireUser:async roles=>{assert.deepEqual(roles,['student']);return{profile:{id:owner},db};}}});
-  const send=async(bytes,type='image/png')=>{const form=new FormData();form.set('file',new File([bytes],'photo.png',{type}));return POST(new Request(origin+'/api/uploads',{method:'POST',headers:{Origin:origin},body:form}));};
+  const {POST}=loadTs('app/api/uploads/route.ts',{
+    '@/lib/campusfix-session':{currentCampusContext:async roles=>{assert.deepEqual(roles,['student']);return{identity:{id:owner},profile:{id:owner}};}},
+    '@/lib/http':{assertSameOrigin:()=>{},HttpError:class HttpError extends Error{constructor(status,message){super(message);this.status=status;}},errorResponse:error=>Response.json({error:error.message},{status:error.status||500})},
+    '@/lib/database':{withIdentity:async(_identity,operation)=>operation({query:async()=>({rows:[{bytes:"0"}],rowCount:1})})},
+    '@/lib/campusfix-storage':{saveCampusEvidence:async(ownerId,bytes)=>{const path=ownerId+'/'+('a'.repeat(36))+'.webp';records.push({storage_path:path,owner_id:ownerId});if(failUpload){const error=new Error('Simulated disconnected storage');error.name='HttpError';error.status=503;throw error;}uploads.push({bucket:'complaint-evidence',path,size:bytes.length,options:{upsert:false}});return path;},deleteCampusEvidence:async()=>{}},
+  });
+  const send=async(bytes,type='image/png',contentLength)=>{const form=new FormData();form.set('file',new File([bytes],'photo.png',{type}));const headers=new Headers({Origin:origin});if(contentLength)headers.set('Content-Length',String(contentLength));return POST(new Request(origin+'/api/uploads',{method:'POST',headers,body:form}));};
   return{records,uploads,send};
 }
 test('image upload records owner metadata before persisting private storage object',async()=>{
@@ -20,7 +24,7 @@ test('image upload records owner metadata before persisting private storage obje
 });
 test('invalid and oversized uploads are rejected before any storage write',async()=>{
   const h=harness();assert.equal((await h.send(new TextEncoder().encode('<svg onload="alert(1)"></svg>'))).status,400);
-  assert.ok([400,413].includes((await h.send(new Uint8Array(5*1024*1024+1))).status));assert.equal(h.records.length,0);assert.equal(h.uploads.length,0);
+  assert.ok([400,413].includes((await h.send(new Uint8Array(5*1024*1024+1),'image/png',6*1024*1024)).status));assert.equal(h.records.length,0);assert.equal(h.uploads.length,0);
 });
 test('storage outage reports failure and leaves pending intent available for cleanup',async()=>{
   const h=harness(true);const res=await h.send(validImage);assert.equal(res.status,503);assert.ok((await res.json()).error);assert.equal(h.records.length,1);

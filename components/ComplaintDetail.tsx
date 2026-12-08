@@ -2,6 +2,7 @@
 import { AppShell } from "@/components/AppShell";
 import { useApi, api, type Complaint, type ComplaintUpdate } from "@/components/api";
 import { Loading, ErrorMessage } from "@/components/UI";
+import Image from "next/image";
 import { ArrowLeft, Clock, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -87,8 +88,8 @@ export default function ComplaintDetail({role="student"}:{role?:"student"|"staff
           {data.image_url && (
             <section className="card">
               <h2 style={{ fontSize: "1.2rem", marginBottom: "1.5rem", fontFamily: "Inter, sans-serif", fontWeight: 600 }}>Evidence</h2>
-              <div style={{ borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)" }}>
-                <img src={data.image_url} alt="Complaint Evidence" style={{ width: "100%", maxHeight: "500px", objectFit: "contain" }} />
+              <div style={{ position: "relative", width: "100%", height: "min(70vh, 500px)", borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)" }}>
+                <Image src={data.image_url} alt="Complaint Evidence" fill sizes="(max-width: 768px) 100vw, 900px" unoptimized style={{ objectFit: "contain" }} />
               </div>
             </section>
           )}
@@ -120,7 +121,7 @@ export default function ComplaintDetail({role="student"}:{role?:"student"|"staff
             <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
               <div>
                 <label style={{ display: "block", fontSize: "0.8rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "0.25rem" }}>Details</label>
-                <div style={{ fontWeight: 500 }}>{c.location}</div>
+                <div style={{ fontWeight: 500 }}>{c.location || (c.room_number ? `Room ${c.room_number}` : "Not specified")}</div>
               </div>
             </div>
           </section>

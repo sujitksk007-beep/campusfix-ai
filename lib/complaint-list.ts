@@ -3,7 +3,7 @@ import type { Complaint, Profile } from "./types";
 import { HttpError } from "./http";
 import { databaseError, uuidField } from "./validation";
 
-export const LIST_FIELDS = "id,public_id,request_id,reporter_id,title,description,hostel_id,floor_id,room_id,location_review_required,location,category,department,priority,priority_reason,status,assigned_staff_id,eta,stacked_count,summary,resolution_note,last_actor_id,image_path,created_at,updated_at,resolved_at,queue_rank";
+export const LIST_FIELDS = "id,public_id,request_id,reporter_id,title,description,hostel_id,floor_id,room_id,room_number,location_review_required,location,category,department,priority,priority_reason,status,assigned_staff_id,eta,stacked_count,summary,resolution_note,last_actor_id,image_path,created_at,updated_at,resolved_at,queue_rank";
 export const STATUS_GROUPS = {
   pending: ["pending_approval"],
   active: ["pending_approval", "approved", "work_started", "in_progress"],

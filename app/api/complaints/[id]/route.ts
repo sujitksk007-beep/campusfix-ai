@@ -1,5 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
+import { currentCampusContext } from "@/lib/campusfix-session";
+import { withIdentity } from "@/lib/database";
 import { assertSameOrigin, errorResponse, HttpError, readJson } from "@/lib/http";
 import { allowedTransitions, canReadComplaint } from "@/lib/workflow";
 import { databaseError, textField, uuidField } from "@/lib/validation";
@@ -12,32 +14,21 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function GET(_req: Request, context: Context) {
   try {
-    const { profile, readDb: db } = await requireUser();
+    const { identity, profile } = await currentCampusContext();
     const id = uuidField((await context.params).id);
-    const { data, error } = await db.from("complaints").select("*").eq("id", id).maybeSingle();
-    databaseError(error);
-    const complaint = data as Complaint | null;
+    const result = await withIdentity(identity, async client => {
+      const complaint = await client.query<Complaint>("SELECT * FROM app.complaints WHERE id=$1", [id]);
+      if (!complaint.rowCount) return null;
+      const updates = await client.query("SELECT id,complaint_id,actor_id,status,note,created_at FROM app.complaint_updates WHERE complaint_id=$1 ORDER BY created_at,id", [id]);
+      const calls = profile.role === "student" ? { rows: [] } : await client.query(
+        `SELECT id,recipient_id,status,attempts,last_error,created_at,updated_at FROM app.call_jobs WHERE complaint_id=$1${profile.role === "staff" ? " AND recipient_id=$2" : ""} ORDER BY created_at`,
+        profile.role === "staff" ? [id, profile.id] : [id],
+      );
+      return { complaint: complaint.rows[0], updates: updates.rows, calls: calls.rows };
+    });
+    const complaint = result?.complaint ?? null;
     if (!complaint || !canReadComplaint(profile, complaint)) throw new HttpError(404, "Complaint not found.");
-    const updatesPromise = db.from("complaint_updates").select("*").eq("complaint_id", id).order("created_at");
-    const callsPromise = profile.role !== "student"
-      ? (profile.role === "staff"
-          ? db.from("call_jobs").select("id,recipient_id,status,attempts,last_error,created_at,updated_at").eq("complaint_id", id).eq("recipient_id", profile.id).order("created_at")
-          : db.from("call_jobs").select("id,recipient_id,status,attempts,last_error,created_at,updated_at").eq("complaint_id", id).order("created_at"))
-      : Promise.resolve({ data: [], error: null });
-    const imagePromise = complaint.image_path
-      ? db.storage.from("complaint-evidence").createSignedUrl(complaint.image_path, 300)
-      : Promise.resolve({ data: null, error: null });
-
-    const [updatesResult, callsResult, signedResult] = await Promise.all([updatesPromise, callsPromise, imagePromise]);
-    databaseError(updatesResult.error);
-    databaseError(callsResult.error);
-    databaseError(signedResult.error);
-
-    const updates = updatesResult.data ?? [];
-    const callJobs = callsResult.data ?? [];
-    const imageUrl = signedResult.data?.signedUrl ?? null;
-
-    return NextResponse.json({ complaint, updates, call_jobs: callJobs, image_url: imageUrl }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ complaint, updates: result?.updates ?? [], call_jobs: result?.calls ?? [], image_url: complaint.image_path ? `/api/complaints/${id}/photo/file` : null }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return errorResponse(error); }
 }
 

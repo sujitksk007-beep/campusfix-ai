@@ -4,6 +4,7 @@ export type Priority = "low" | "medium" | "high" | "critical";
 
 export type Profile = {
   id: string;
+  username?: string;
   email: string | null;
   whatsapp_number?: string | null;
   full_name: string;
@@ -15,7 +16,7 @@ export type Profile = {
   staff_hostels?: { hostel_id: string }[];
 };
 
-export type Hostel = { id: string; name: string; description: string | null; active: boolean; created_at: string };
+export type Hostel = { id: string; name: string; description: string | null; active: boolean; floor_numbering?: "ground" | "one"; floor_count?: number; room_count?: number; floors?: { id?: string; ordinal: number; label: string }[]; created_at: string };
 export type Complaint = {
   id: string;
   public_id: string;
@@ -24,6 +25,9 @@ export type Complaint = {
   title: string;
   description: string;
   hostel_id: string | null;
+  floor_id?: string | null;
+  room_id?: string | null;
+  room_number?: string | null;
   location: string;
   category: string;
   department: string;

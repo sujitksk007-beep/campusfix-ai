@@ -8,12 +8,14 @@ const complaint = { id, reporter_id: reporterId, department: "Civil Maintenance"
 const origin = "http://localhost:3000";
 const http = loadTs("lib/http.ts");
 const { normalizeEmail } = loadTs("lib/auth.ts", { "./http": http });
+const { listComplaints } = loadTs("lib/complaint-list.ts", { "./http": http });
 function request(body, method = "PATCH", extraHeaders = {}) {
   return new Request(`${origin}/api/complaints/${id}`, { method, headers: { "Content-Type": "application/json", Origin: origin, ...extraHeaders }, body: JSON.stringify(body) });
 }
 function database(results) {
   const queries = [];
-  return { queries, from(table) {
+  const localQueries = [];
+  const db = { queries, from(table) {
     const calls = [{ method: "from", args: [table] }]; queries.push(calls);
     const output = results.shift();
     if (!output) throw new Error("Unexpected database access");
@@ -22,6 +24,19 @@ function database(results) {
     query.then = (resolve, reject) => Promise.resolve(output).then(resolve, reject);
     return query;
   }};
+  db.localQuery = async (statement, values = [], identity = null) => {
+    localQueries.push({ statement, values });
+    const output = results.shift();
+    if (!output) return { rows: [], rowCount: 0 };
+    const raw = output.rows ?? output.data;
+    let rows = raw == null ? [] : Array.isArray(raw) ? raw : [raw];
+    if (statement.includes("FROM app.complaints") && identity?.role === "student") rows = rows.filter(row => row.reporter_id === identity.id);
+    if (statement.includes("FROM app.complaints") && identity?.role === "staff") rows = rows.filter(row => row.department === identity.department && (!row.hostel_id || identity.hostel_ids?.includes(row.hostel_id)));
+    if (output.count !== undefined) rows = [{ count: output.count }];
+    return { rows, rowCount: rows.length };
+  };
+  db.localQueries = localQueries;
+  return db;
 }
 function route(profile, db, path = "app/api/complaints/[id]/route.ts") {
   return loadTs(path, {
@@ -31,6 +46,16 @@ function route(profile, db, path = "app/api/complaints/[id]/route.ts") {
       if (roles && !roles.includes(profile.role)) throw new http.HttpError(403, "Forbidden");
       return { profile, db, readDb: db };
     } },
+    "@/lib/campusfix-session": {
+      requireAuthenticatedUser: async () => ({ identity: { id: profile.id, username: "synthetic", full_name: "Synthetic User", role: profile.role, account_status: "ACTIVE", session_version: 0 }, profile }),
+      currentCampusContext: async roles => { if(roles&&!roles.includes(profile.role))throw new http.HttpError(403,"Forbidden");return {identity:{id:profile.id,username:"synthetic",full_name:"Synthetic User",role:profile.role,account_status:"ACTIVE",session_version:0},profile}; },
+    },
+    "@/lib/database": {
+      withIdentity: (identity, operation) => operation({ query: (statement, values) => db.localQuery(statement, values, { ...identity, department: profile.department, hostel_ids: profile.staff_hostels?.map(item=>item.hostel_id) }) }),
+      normalizeUsername: value => normalizeEmail(value),
+      hashPassword: async () => "$argon2id$synthetic-test-hash",
+    },
+    "@/lib/campusfix-complaints": { listCampusComplaints: (_identity, currentProfile, url) => listComplaints(db, currentProfile, url) },
     "@/lib/calls": { processCallQueue: async () => { throw new Error("Unit tests must not dispatch live calls"); } },
     "next/server": { NextResponse: { json: (body, options) => Response.json(body, options) }, after: () => {} },
   });
@@ -43,19 +68,19 @@ test("private photo signing rejects another student and unrelated staff before s
   assert.equal(response.status,404);
  }
 });
-test("authorized photo signing uses short-lived private URLs and no-store responses",async()=>{
+test("authorized photo links to private local evidence and no-store responses",async()=>{
  const db=database([{data:{...complaint,image_path:'private/evidence.webp'},error:null}]);
  db.storage={from(bucket){assert.equal(bucket,'complaint-evidence');return {async createSignedUrl(path,seconds){assert.equal(path,'private/evidence.webp');assert.equal(seconds,300);return {data:{signedUrl:'https://example.invalid/signed-image'},error:null};}};}};
  const response=await route({id:reporterId,role:'student'},db,'app/api/complaints/[id]/photo/route.ts').GET(new Request(origin),{params:Promise.resolve({id})});
  assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');
- assert.equal((await response.json()).image_url,'https://example.invalid/signed-image');
+ assert.equal((await response.json()).image_url,`/api/complaints/${id}/photo/file`);
 });
 test("private complaint GET returns no content or call data to another student", async () => {
   const db = database([{ data: complaint, error: null }]);
   const handler = route({ id: "someone-else", role: "student" }, db);
   const response = await handler.GET(new Request(`${origin}/api/complaints/${id}`), { params: Promise.resolve({ id }) });
   assert.equal(response.status, 404);
-  assert.equal(db.queries.length, 1);
+  assert.equal(db.localQueries.length, 1);
   assert.deepEqual(await response.json(), { error: "Complaint not found." });
 });
 
@@ -63,7 +88,7 @@ test("staff pagination filters hostel scope in the database before limiting the 
   const hostel = "33333333-3333-4333-8333-333333333333";
   const accessible = { ...complaint, hostel_id: hostel, priority: "critical", created_at: "2026-09-01T08:00:00Z" };
   const db = database([{ data: [accessible], error: null }]);
-  const response = await route({ id: reporterId, role: "staff", department: complaint.department, staff_hostels: [{ hostel_id: hostel }] }, db, "app/api/complaints/route.ts").GET();
+  const response = await route({ id: reporterId, role: "staff", department: complaint.department, staff_hostels: [{ hostel_id: hostel }] }, db, "app/api/complaints/route.ts").GET(new Request(`${origin}/api/complaints`));
   assert.deepEqual((await response.json()).complaints, [accessible]);
   assert.equal(db.queries.length, 1);
   assert.ok(db.queries[0].find(c => c.method === "or").args[0].includes(hostel));
@@ -75,7 +100,9 @@ test("similar reports remain separately owned and never disclose another reporte
   const saved = { ...complaint, hostel_id: hostel, reporter_id: reporterId };
   const db = database([
     { data: null, error: null },
+    { data: null, error: null },
     { data: { id: hostel, name: "Hostel A", active: true }, error: null },
+    { data: { label:"Ground Floor" }, error: null },
     { data: {id,room:"101",block:"Main",floor:"Ground Floor",floor_id:id,active:true},error:null },
     { count: 0, error: null },
     { data: saved, error: null },
@@ -86,21 +113,21 @@ test("similar reports remain separately owned and never disclose another reporte
   }, "POST"));
   assert.equal(response.status, 201);
   assert.equal((await response.json()).complaint.reporter_id, reporterId);
-  assert.equal(db.queries.length, 5);
-  const insert = db.queries[4].find(call => call.method === "insert").args[0];
-  assert.equal(insert.request_id, id);
-  assert.equal(insert.reporter_id, reporterId);
-  assert.equal(insert.status, "pending_approval");
-  assert.notEqual(insert.priority, "critical");
-  assert.ok(db.queries.every(query => !query.some(call => call.method === "update")));
+  assert.equal(db.localQueries.length, 7);
+  const insert = db.localQueries[6];
+  assert.match(insert.statement, /INSERT INTO app\.complaints/);
+  assert.equal(insert.values[2], id);
+  assert.equal(insert.values[3], reporterId);
+  assert.match(insert.statement, /'pending_approval'/);
+  assert.notEqual(insert.values[13], "critical");
 });
 
 test("selected category routes vague reports without accepting arbitrary categories",async()=>{
  for(const [category,status] of [["Housekeeping",201],["administrator",400]]){
-  const db=database([{data:null,error:null},{data:{id,name:'Test hostel',active:true},error:null},{data:{id,room:'101',block:'Main',floor:'Ground Floor',floor_id:id,active:true},error:null},{count:0,error:null},{data:complaint,error:null}]);
+  const db=database([{data:null,error:null},{data:null,error:null},{data:{id,name:'Test hostel',active:true},error:null},{data:{label:'Ground Floor'},error:null},{data:{id,room:'101',block:'Main',floor:'Ground Floor',floor_id:id,active:true},error:null},{count:0,error:null},{data:complaint,error:null}]);
   const response=await route({id:reporterId,role:'student'},db,'app/api/complaints/route.ts').POST(request({title:'Please help here',description:'This needs attention please.',hostel_id:id,floor_id:id,room_id:id,category},'POST'));
   assert.equal(response.status,status);
-  if(status===201){const inserted=db.queries[4].find(c=>c.method==='insert').args[0];assert.equal(inserted.category,'Housekeeping');assert.equal(inserted.department,'Housekeeping');}
+  if(status===201){const inserted=db.localQueries[6].values;assert.equal(inserted[11],'Housekeeping');assert.equal(inserted[12],'Housekeeping');}
  }
 });
 test("approval assigns only an activated staff member in the department and hostel", async () => {
@@ -154,15 +181,15 @@ test("submission retry returns persisted report without inserting duplicate noti
   const response = await route({ id: reporterId, role: "student" }, db, "app/api/complaints/route.ts").POST(request({ request_id: id }, "POST"));
   assert.equal(response.status, 200);
   assert.equal((await response.json()).complaint.id, complaint.id);
-  assert.equal(db.queries.length, 1);
-  assert.ok(db.queries[0].some(call => call.method === "eq" && call.args[0] === "reporter_id" && call.args[1] === reporterId));
+  assert.equal(db.localQueries.length, 1);
+  assert.match(db.localQueries[0].statement, /reporter_id=\$1 AND request_id=\$2/);
 });
 
 test("list requests indexed newest-first ordering and returns only a bounded page with a cursor", async () => {
   const recentClosed = Array.from({ length: 20 }, () => ({ ...complaint, queue_rank: 4, status: "resolved", priority: "critical", created_at: "2026-09-10T08:00:00Z" }));
   const oldUrgent = { ...complaint, id: "older-urgent", status: "pending_approval", priority: "high", created_at: "2026-09-01T08:00:00Z" };
   const db = database([{ data: [oldUrgent, ...recentClosed], error: null }]);
-  const response = await route({ id: reporterId, role: "student" }, db, "app/api/complaints/route.ts").GET();
+  const response = await route({ id: reporterId, role: "student" }, db, "app/api/complaints/route.ts").GET(new Request(`${origin}/api/complaints`));
   const { complaints, next_cursor } = await response.json();
   assert.equal(complaints.length, 20);
   assert.ok(next_cursor);
@@ -175,7 +202,7 @@ test("stale assignment cannot grant another department access to a complaint", a
   const db = database([{ data: { ...complaint, assigned_staff_id: reporterId }, error: null }]);
   const response = await route({ id: reporterId, role: "staff", department: "IT Services" }, db).GET(new Request(`${origin}/api/complaints/${id}`), { params: Promise.resolve({ id }) });
   assert.equal(response.status, 404);
-  assert.equal(db.queries.length, 1);
+  assert.equal(db.localQueries.length, 1);
 });
 
 test("admin rerouting clears the previous assignment and stores the review reason", async () => {

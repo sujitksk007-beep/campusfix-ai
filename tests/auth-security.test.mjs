@@ -160,11 +160,14 @@ test("legacy session rejected by provider fails closed rather than trusting cach
   await assert.rejects(harness({ expired: true }).auth.requireUser(), e => e.status === 401);
 });
 
-test("missing legacy sessions return 401; logout uses provider route successfully", async () => {
+test("missing sessions return 401; logout clears the Auth.js session", async () => {
   const h = harness({ user: null });
   await assert.rejects(h.auth.requireUser(), e => e.status === 401);
-  const response = await h.route("app/api/auth/logout/route.ts").POST(new Request("http://localhost:3000/api/auth/logout", {method:"POST",headers:{Origin:"http://localhost:3000"}}));
+  let signedOut=0;
+  const route=loadTs("app/api/auth/logout/route.ts",{"@/auth":{signOut:async options=>{assert.deepEqual(options,{redirect:false});signedOut++;}}});
+  const response = await route.POST(new Request("http://localhost:3000/api/auth/logout", {method:"POST",headers:{Origin:"http://localhost:3000"}}));
   assert.equal(response.status,200);
+  assert.equal(signedOut,1);
 });
 
 test("missing service credentials fail closed with 503 instead of creating demo users", async () => {
@@ -191,13 +194,27 @@ test("public Auth client works without service-role key, but service client fail
 
 test("cookie-authenticated writes reject absent, foreign, and cross-site origins", async () => {
   const { assertSameOrigin } = loadTs("lib/http.ts");
-  await withEnvironment({ APP_URL: "https://campus.example.edu" }, async () => {
-    const make = (headers) => new Request("https://campus.example.edu/api/complaints", { method: "POST", headers });
-    assert.doesNotThrow(() => assertSameOrigin(make({ origin: "https://campus.example.edu" })));
-    for (const headers of [{}, { origin: "https://attacker.example" }, { origin: "null" }, { origin: "https://campus.example.edu", "sec-fetch-site": "cross-site" }]) {
-      assert.throws(() => assertSameOrigin(make(headers)), (error) => error.status === 403);
-    }
+  await withEnvironment({ APP_URL: "http://localhost:3000" }, async () => {
+    const make = (origin, extra = {}) => new Request("http://localhost:3000/api/auth/register", { method: "POST", headers: { ...(origin === undefined ? {} : { origin }), ...extra } });
+    assert.doesNotThrow(() => assertSameOrigin(make("http://localhost:3000")));
+    assert.doesNotThrow(() => assertSameOrigin(make("HTTP://LOCALHOST:3000")));
+    for (const [origin, extra] of [
+      [undefined, {}], ["http://localhost:3001", {}], ["http://127.0.0.1:3000", {}],
+      ["https://attacker.example", {}], ["null", {}], ["not an origin", {}],
+      ["http://localhost:3000/path", {}], ["http://localhost:3000", { "sec-fetch-site": "cross-site" }],
+    ]) assert.throws(() => assertSameOrigin(make(origin, extra)), (error) => error.status === 403);
   });
+  await withEnvironment({ APP_URL: "http://127.0.0.1:3000" }, async () => {
+    const make = origin => new Request("http://127.0.0.1:3000/api/auth/register", { method: "POST", headers: { origin } });
+    assert.doesNotThrow(() => assertSameOrigin(make("http://127.0.0.1:3000")));
+    assert.throws(() => assertSameOrigin(make("http://localhost:3000")), error => error.status === 403 && /127\.0\.0\.1:3000/.test(error.message));
+  });
+  for (const APP_URL of [undefined, "not a url", "http://localhost:3000/path"]) {
+    await withEnvironment({ APP_URL }, async () => {
+      const request = new Request("http://localhost:3000/api/auth/register", { method: "POST", headers: { origin: "http://localhost:3000" } });
+      assert.throws(() => assertSameOrigin(request), error => error.status === 503);
+    });
+  }
 });
 
 test("JSON parser rejects oversized streaming bodies, malformed JSON and non-object input", async () => {
@@ -228,55 +245,27 @@ test("verification endpoint returns profile without bearer tokens and rejects ca
   });
 });
 
-test("auth callback redirects missing, invalid, and expired tokens to login with an error", async () => {
-  await withEnvironment({ APP_URL: "http://localhost:3000" }, async () => {
-    const state = harness();
-    const { GET } = state.route("app/auth/callback/route.ts");
-    
-    // Missing tokens
-    let response = await GET(new Request("http://localhost:3000/auth/callback"));
-    assert.equal(response.status, 307);
-    assert.match(response.headers.get("location"), /\/auth\/email-session$/);
-    
-    // Invalid/expired OTP token
-    const failedState = harness({ otpError: { status: 401 } });
-    const { GET: failedGET } = failedState.route("app/auth/callback/route.ts");
-    response = await failedGET(new Request("http://localhost:3000/auth/callback?token_hash=invalid&type=magiclink"));
-    assert.equal(response.status, 307);
-    assert.match(response.headers.get("location"), /\/login\?error=Link\+is\+invalid/);
-  });
+test("retired email callback never exchanges tokens or provisions accounts", async () => {
+  const { GET }=loadTs("app/auth/callback/route.ts");
+  for(const query of ["","?token_hash=forged&type=invite","?code=forged-code&flow=recovery"]){
+    const response=await GET(new Request(`http://localhost:3000/auth/callback${query}`));
+    assert.equal(response.status,307);
+    assert.equal(response.headers.get("location"),"http://localhost:3000/login?error=Use+your+CampusFix+username+and+password");
+  }
 });
 
-test("auth callback exchanges valid token_hash and redirects to role dashboard", async () => {
-  await withEnvironment({ APP_URL: "http://localhost:3000" }, async () => {
-    const state = harness();
-    const { GET } = state.route("app/auth/callback/route.ts");
-    
-    const response = await GET(new Request("http://localhost:3000/auth/callback?token_hash=valid_hash&type=magiclink"));
-    
-    assert.equal(response.status, 307);
-    assert.match(response.headers.get("location"), /\/student$/);
-    
-    const cookies = response.headers.getSetCookie();
-    // @supabase/ssr handles setting cookies internally, which the test mock bypasses
-
-
-  });
+test("legacy email-link callbacks cannot authenticate a username-only account", async () => {
+  const { GET }=loadTs("app/auth/callback/route.ts");
+  const response=await GET(new Request("http://localhost:3000/auth/callback?token_hash=valid_hash&type=magiclink"));
+  assert.equal(response.status,307);
+  assert.match(response.headers.get("location"),/Use\+your\+CampusFix\+username\+and\+password/);
 });
 
-test("invitation callback requires verified ownership and password sessions provision roles on the server", async () => {
-  await withEnvironment({ APP_URL: "http://localhost:3000", ADMIN_EMAILS: "" }, async () => {
-    const invite = harness({ profiles: [] });
-    const response = await invite.route("app/auth/callback/route.ts").GET(new Request("http://localhost:3000/auth/callback?token_hash=valid&type=invite"));
-    assert.match(response.headers.get("location"), /\/student$/);
-    const unverified = harness({ profiles: [], user: { ...baseUser, email_confirmed_at: null } });
-    const denied = await unverified.route("app/auth/callback/route.ts").GET(new Request("http://localhost:3000/auth/callback?token_hash=valid&type=invite"));
-    assert.match(denied.headers.get("location"), /Verify/);
-    assert.equal(unverified.profiles.length, 0);
-    const password = harness({ profiles: [], user: { ...baseUser, user_metadata: { role: "admin" } } });
-    const res = await password.route("app/api/auth/session/route.ts").POST(new Request("http://localhost:3000/api/auth/session", { method: "POST", headers: { Origin: "http://localhost:3000" } }));
-    assert.equal(res.status, 200);
-    assert.equal((await res.json()).profile.role, "student");
-  });
+test("invite and recovery email callbacks cannot provision a CampusFix role", async () => {
+  const { GET }=loadTs("app/auth/callback/route.ts");
+  const invite=await GET(new Request("http://localhost:3000/auth/callback?token_hash=invite&type=invite"));
+  const recovery=await GET(new Request("http://localhost:3000/auth/callback?code=code&flow=recovery"));
+  assert.match(invite.headers.get("location"),/username\+and\+password/);
+  assert.match(recovery.headers.get("location"),/username\+and\+password/);
 });
 

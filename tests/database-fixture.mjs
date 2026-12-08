@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-export async function setupDatabase(directory) {
+export async function setupDatabase(directory, includeFloorMigration = false) {
   const db=new PGlite(directory);
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
@@ -19,6 +19,6 @@ export async function setupDatabase(directory) {
   const directoryUrl=new URL('../supabase/migrations/',import.meta.url);
   // Historical workflow fixtures omit structured locations; floor tests apply 013 explicitly
   // after restoring these legacy records to verify the upgrade without inventing locations.
-  for(const file of (await readdir(directoryUrl)).filter(f=>f.endsWith('.sql')&&f<'202610230013').sort()) await db.exec(await readFile(new URL(file,directoryUrl),'utf8'));
+  for(const file of (await readdir(directoryUrl)).filter(f=>f.endsWith('.sql')&&(includeFloorMigration||f<'202610230013')).sort()) await db.exec(await readFile(new URL(file,directoryUrl),'utf8'));
   return db;
 }

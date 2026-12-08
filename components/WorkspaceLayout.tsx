@@ -1,14 +1,16 @@
-import { ClerkProvider } from "@clerk/nextjs";
-import { auth } from "@clerk/nextjs/server";
-import { authProvider } from "@/lib/auth-provider";
+import { redirect } from "next/navigation";
+import { currentCampusProfile } from "@/lib/campusfix-session";
+import { HttpError } from "@/lib/http";
 import { ApiProvider } from "./ApiProvider";
-import { ClerkSession } from "./ClerkSession";
 
-/** Session initialization is streamed once per workspace layout, not once per page. */
+/** All migrated workspaces use the same live Auth.js/PostgreSQL identity as their APIs. */
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  if (authProvider() === "supabase") return <ApiProvider>{children}</ApiProvider>;
-  const { userId } = await auth();
-  return <ClerkProvider dynamic signInUrl="/login" signUpUrl="/signup">
-    <ApiProvider key={userId ?? "signed-out"}><ClerkSession>{children}</ClerkSession></ApiProvider>
-  </ClerkProvider>;
+  let profile;
+  try {
+    profile = await currentCampusProfile();
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 401) redirect("/login");
+    throw error;
+  }
+  return <ApiProvider key={profile.id}>{children}</ApiProvider>;
 }

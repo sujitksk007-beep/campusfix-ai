@@ -3,7 +3,7 @@ import { AppShell } from "@/components/AppShell";
 import { useApi, api, type StaffInvite, type Hostel } from "@/components/api";
 import { Loading } from "@/components/UI";
 import { useState } from "react";
-import { Users, Phone, UserPlus, Mail, Building, Trash2 } from "lucide-react";
+import { Phone, UserPlus, Trash2 } from "lucide-react";
 
 export default function StaffManagement() {
   const { data: staffData, loading, error, refresh } = useApi<{ staff: StaffInvite[] }>("/api/admin/staff");
@@ -17,6 +17,8 @@ export default function StaffManagement() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [addError, setAddError] = useState("");
   const [addSuccess, setAddSuccess] = useState("");
+  const [invitationUrl, setInvitationUrl] = useState("");
+  const [copiedInvitation, setCopiedInvitation] = useState(false);
 
   const handleHostelToggle = (hostelId: string) => {
     setSelectedHostels(prev => 
@@ -34,17 +36,17 @@ export default function StaffManagement() {
     setIsSubmitting(true);
     setAddError("");
     setAddSuccess("");
+    setInvitationUrl("");
 
     try {
       const result = await api<{ staff: StaffInvite; invite_error?: string; activation_required?: boolean; invitation_url?: string }>("/api/admin/staff", {
         method: "POST",
         body: JSON.stringify({ email, name, whatsapp_number: phone, department, hostel_ids: selectedHostels })
       });
-      if (result.invite_error) {
-        setAddError(`Staff saved in directory, but invitation delivery failed: ${result.invite_error}. Please retry.`);
-      } else {
-        setAddSuccess(result.invitation_url ? `Privately share this single-use invitation with ${name} (48 hours): ${result.invitation_url}` : `Saved ${name}. Use Staff invitations for a new invitation or password recovery. Existing passwords still work.`);
-      }
+      setInvitationUrl(result.invitation_url || "");
+      setCopiedInvitation(false);
+      if (result.invite_error) setAddError(`Staff account saved. ${result.invite_error}`);
+      setAddSuccess(result.invitation_url ? `Staff account saved. ${result.invite_error ? "Copy and privately share this one-time setup link (expires in 48 hours):" : `Invitation email sent to ${email}. You can also copy this one-time link (expires in 48 hours):`}` : `Saved ${name}. Use Staff invitations for a new invitation or password recovery.`);
       setEmail("");
       setPhone("");
       setName("");
@@ -145,7 +147,7 @@ export default function StaffManagement() {
             </h2>
             
             {addError && <div style={{ color: '#E50914', marginBottom: '1rem', fontSize: '0.9rem', background: '#E5091410', padding: '0.75rem', borderRadius: '8px' }}>{addError}</div>}
-            {addSuccess && <div style={{ color: '#16a34a', marginBottom: '1rem', fontSize: '0.9rem', background: '#16a34a10', overflowWrap: 'anywhere', padding: '0.75rem', borderRadius: '8px' }}>{addSuccess}</div>}
+            {addSuccess && <div style={{ color: '#16a34a', marginBottom: '1rem', fontSize: '0.9rem', background: '#16a34a10', overflowWrap: 'anywhere', padding: '0.75rem', borderRadius: '8px' }}>{addSuccess}{invitationUrl && <div><a href={invitationUrl} target="_blank" rel="noreferrer">Open staff setup</a><div style={{ marginTop: 6, userSelect: "all" }}>{invitationUrl}</div><button type="button" className="button secondary" style={{ marginTop: 8 }} onClick={async()=>{try{await navigator.clipboard.writeText(invitationUrl);setCopiedInvitation(true);}catch{setAddError("Select the invitation URL above and copy it manually.");}}}>{copiedInvitation?"Invitation link copied":"Copy invitation link"}</button></div>}</div>}
 
             <form onSubmit={handleAddStaff} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               <div>
@@ -193,7 +195,7 @@ export default function StaffManagement() {
               </div>
 
               <button type="submit" className="button primary" disabled={isSubmitting} style={{ marginTop: '0.5rem' }}>
-                {isSubmitting ? "Saving..." : "Save staff access"}
+                {isSubmitting ? "Saving & sending..." : "Save staff & send invitation"}
               </button>
             </form>
           </div>

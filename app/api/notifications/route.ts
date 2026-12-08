@@ -1,32 +1,33 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/auth";
+import { requireAuthenticatedUser } from "@/lib/campusfix-session";
+import { withIdentity } from "@/lib/database";
 import { assertSameOrigin, errorResponse, readJson } from "@/lib/http";
-import { databaseError, uuidField } from "@/lib/validation";
+import { uuidField } from "@/lib/validation";
 
 export async function GET(request: Request) {
   try {
-    const { profile, readDb: db } = await requireUser();
+    const { identity } = await requireAuthenticatedUser();
     // Use RLS so historical notifications cannot disclose a complaint after access is revoked.
     if (new URL(request.url).searchParams.get("summary") === "1") {
-      const { count, error } = await db.from("notifications").select("id", { head: true, count: "exact" }).eq("user_id", profile.id).eq("is_read", false);
-      databaseError(error);
-      return NextResponse.json({ unread: count ?? 0 }, { headers: { "Cache-Control": "private, no-store" } });
+      const result = await withIdentity(identity, client => client.query<{ unread: string }>("select count(*)::text unread from app.notifications where user_id=$1 and is_read=false", [identity.id]));
+      return NextResponse.json({ unread: Number(result.rows[0]?.unread ?? 0) }, { headers: { "Cache-Control": "private, no-store" } });
     }
-    const { data: notifications, error } = await db.from("notifications").select("*").eq("user_id", profile.id).order("created_at", { ascending: false }).order("id",{ascending:false}).limit(100);
-    databaseError(error);
-    return NextResponse.json({ notifications }, { headers: { "Cache-Control": "private, no-store" } });
+    const result = await withIdentity(identity, client => client.query("select id,user_id,complaint_id,title,body,is_read,created_at from app.notifications where user_id=$1 order by created_at desc,id desc limit 100", [identity.id]));
+    return NextResponse.json({ notifications: result.rows }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return errorResponse(error); }
 }
 
 export async function PATCH(req: Request) {
   try {
     assertSameOrigin(req);
-    const { profile, db } = await requireUser();
+    const { identity } = await requireAuthenticatedUser();
     const body = await readJson(req);
-    let query = db.from("notifications").update({ is_read: true }).eq("user_id", profile.id);
-    if (body.all !== true) query = query.eq("id", uuidField(body.id));
-    const { error } = await query;
-    databaseError(error);
+    if (body.all !== true) {
+      const id = uuidField(body.id);
+      await withIdentity(identity, client => client.query("update app.notifications set is_read=true where user_id=$1 and id=$2", [identity.id, id]));
+    } else {
+      await withIdentity(identity, client => client.query("update app.notifications set is_read=true where user_id=$1 and is_read=false", [identity.id]));
+    }
     return NextResponse.json({ ok: true });
   } catch (error) { return errorResponse(error); }
 }

@@ -1,3 +1,4 @@
+import { handlers } from "@/auth";
 import { NextResponse } from "next/server";
 import { isBootstrapAdmin, requireUser } from "@/lib/auth";
 import { createServerPkceClient, createServiceClient } from "@/lib/supabase-server";
@@ -5,7 +6,10 @@ import { assertSameOrigin, errorResponse, HttpError } from "@/lib/http";
 import { authProvider } from "@/lib/auth-provider";
 import { AccountSyncError } from "@/lib/account-sync-error";
 
-/** Complete a verified password sign-in using the same provisioning rules as email links. */
+// Keep Auth.js's canonical session endpoint intact. CampusFix profile data is served by /api/me.
+export const GET = handlers.GET;
+
+/** Complete a verified provider sign-in using the same provisioning rules as email links. */
 export async function POST(request: Request) {
   const started = performance.now();
   const requestId = crypto.randomUUID();
@@ -25,14 +29,14 @@ export async function POST(request: Request) {
       try {
         await db.auth.admin.updateUserById(user.id, { email_confirm: true });
       } catch {
-        // Fallback handled
+        // A failed confirmation is handled by the profile-provisioning check below.
       }
     }
     if (user.email.toLowerCase().endsWith("@nitp.ac.in")) {
       try {
         await db.rpc("record_student_email_verification", { p_user: user.id });
       } catch {
-        // Fallback handled
+        // Provisioning below returns a safe error when verification was not recorded.
       }
     }
     const { error: provisionError } = await db.rpc("provision_verified_profile", {

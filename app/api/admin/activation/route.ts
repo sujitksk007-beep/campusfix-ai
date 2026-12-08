@@ -1,16 +1,25 @@
-import { randomBytes } from "node:crypto";
-import { requireUser } from "@/lib/auth";
-import { collegeIdentifier, credentialHash } from "@/lib/college-auth";
-import { assertSameOrigin, errorResponse, readJson, HttpError } from "@/lib/http";
-import { databaseError } from "@/lib/validation";
-import { accountEmail } from "@/lib/nitp-policy";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { currentCampusContext } from "@/lib/campusfix-session";
+import { normalizeUsername, withIdentity } from "@/lib/database";
+import { assertSameOrigin, errorResponse, HttpError, readJson } from "@/lib/http";
+
 export async function POST(request: Request) {
- try { assertSameOrigin(request); const {db,profile}=await requireUser(["admin"]); const body=await readJson(request); const identifier=collegeIdentifier(body.identifier); const token=randomBytes(32).toString("base64url");
- if(body.staff!==true) throw new HttpError(400,"Students must verify their @nitp.ac.in email and approved enrollment; offline student activation is disabled.");
- accountEmail(identifier);
- const {error}=await db.rpc("issue_college_credential",{p_actor:profile.id,p_identifier:identifier,p_alias:identifier,p_hash:credentialHash(token),p_staff:true});
- if(error?.code==="22023") throw new HttpError(400,"Import an approved roster entry or create an active staff invitation first."); databaseError(error);
- const origin=new URL(process.env.APP_URL || request.url).origin;
- return Response.json({identifier,credential:token,invitation_url:`${origin}/login#invite=${encodeURIComponent(token)}&email=${encodeURIComponent(identifier)}`,expires_in_hours:48},{headers:{"Cache-Control":"no-store"}});
- }catch(error){return errorResponse(error);}
+  try {
+    assertSameOrigin(request);
+    const { identity } = await currentCampusContext(["admin"]);
+    const body = await readJson(request, 2048);
+    const username = normalizeUsername(body.identifier);
+    if (!username.includes("@")) throw new HttpError(400, "Enter the Staff member’s email address.");
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    await withIdentity(identity, async client => {
+      const staff = await client.query("SELECT id FROM app.profiles WHERE username=$1 AND role='staff' FOR UPDATE", [username]);
+      if (!staff.rowCount) throw new HttpError(404, "Create this Staff account in Staff Management before issuing its setup link.");
+      await client.query("UPDATE app.staff_setup_tokens SET consumed_at=coalesce(consumed_at,now()) WHERE user_id=$1 AND consumed_at IS NULL", [staff.rows[0].id]);
+      await client.query("INSERT INTO app.staff_setup_tokens(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,now()+interval '48 hours')", [randomUUID(), staff.rows[0].id, tokenHash]);
+      await client.query("INSERT INTO app.account_audit(actor_id,action,target) VALUES($1,'issue_staff_setup_link',$2)", [identity.id, username]);
+    });
+    const origin = new URL(process.env.APP_URL || request.url).origin;
+    return Response.json({ identifier: username, credential: token, invitation_url: `${origin}/staff/setup?token=${encodeURIComponent(token)}`, expires_in_hours: 48 }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) { return errorResponse(error); }
 }

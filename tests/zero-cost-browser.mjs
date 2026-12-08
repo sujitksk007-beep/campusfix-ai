@@ -30,7 +30,7 @@ try{
  });
  const page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
  for(const path of ['/admin','/admin/storage','/admin/activation','/admin/rooms','/admin/issues','/admin/hostels']){
- const start=performance.now();await page.goto(base+path);await page.locator('#workspace h1').waitFor();
+ const start=performance.now();await page.goto(base+path);await page.locator('.workspace-header h1').waitFor();
  if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))console.log(await page.evaluate(()=>[...document.querySelectorAll("*")].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>({tag:e.tagName,cls:e.className,width:e.getBoundingClientRect().width})).slice(0,20)));
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${path} overflows at ${width}`);
  metrics.viewports.push({width,path,fixtureRenderMs:Math.round(performance.now()-start)});
@@ -44,7 +44,7 @@ try{
  }
  if(width===390)await page.screenshot({path:`test-results/zero-${path.replaceAll('/','-')}.png`,fullPage:true});
  }
- role='student';await page.goto(base+'/student/new-complaint');await page.locator('#workspace h1').waitFor();
+ role='student';await page.goto(base+'/student/new-complaint');await page.locator('.workspace-header h1').waitFor();
  assert.equal(await page.locator('#camera-photo').getAttribute('capture'),'environment');
  const input=await sharp({create:{width:2400,height:1800,channels:3,background:'#478c77'}}).jpeg().toBuffer();
  const start=performance.now();await page.locator('#complaint-photo').setInputFiles({name:'camera.jpg',mimeType:'image/jpeg',buffer:input});await page.getByAltText(/Compressed evidence preview/).waitFor();

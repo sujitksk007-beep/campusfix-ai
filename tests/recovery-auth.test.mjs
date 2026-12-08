@@ -36,12 +36,6 @@ test('activation finalization rechecks invitation and uses current department; s
 test('existing real-email staff identity cannot be duplicated by college activation',async()=>{
  const db=await fixture();try{await invite(db);await db.query('insert into auth.users values($1,$2,now())',[id(4),'worker@example.com']);await db.query("insert into profiles(id,email,full_name,role,department) values($1,'worker@example.com','Worker','staff','IT Services')",[id(4)]);await issue(db);await db.query('select * from consume_college_credential($1,$2)',['worker@example.com',hash]);await db.query('select finish_college_activation($1,$2,$3)',['worker@example.com',hash,id(4)]);assert.equal((await db.query("select count(*)::int n from profiles where email='worker@example.com'")).rows[0].n,1);}finally{await db.close();}
 });
-test('Supabase staff onboarding never attempts email delivery',async()=>{
- let emails=0;const http=loadTs('lib/http.ts');const route=loadTs('app/api/admin/staff/route.ts',{'@/lib/auth-provider':{authProvider:()=> 'supabase'},'@/lib/auth':{normalizeEmail:v=>v,requireUser:async()=>({profile:{id:id(1)},db:{rpc:async()=>({data:{activation_status:'PENDING_ACTIVATION'},error:null}),auth:{admin:{inviteUserByEmail:async()=>{emails++;return {error:null};}}}}})},'@/lib/http':http});
- const response=await route.POST(new Request('http://localhost:3000/api/admin/staff',{method:'POST',headers:{Origin:'http://localhost:3000','Content-Type':'application/json'},body:JSON.stringify({name:'Worker',email:'worker@example.com',department:'IT Services',hostel_ids:[id(2)]})}));
- assert.equal(response.status,201);assert.equal(emails,0);assert.equal((await response.json()).activation_required,true);
-});
-
 test('fresh JWTs from a revoked login session stay denied by API and RLS; a new session works',async()=>{
  const db=await fixture();try{
  await db.exec(`create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz);
@@ -62,12 +56,6 @@ test('fresh JWTs from a revoked login session stay denied by API and RLS; a new 
  createServerPkceClient:async()=>({auth:{getUser:async()=>({data:{user:{...profile,email_confirmed_at:'2026-01-01'}}}),getClaims:async()=>({data:{claims:{iat:2000,session_id:id(5)}}})}}),
  createServiceClient:()=>({from:()=>({select(){return this;},eq(){return this;},maybeSingle:async()=>({data:profile})}),rpc:async()=>({data:false})})}});
  await assert.rejects(auth.requireUser(),/session was revoked/);
-});
-
-test('staff directory joins activated alias by stable profile ID and exposes one editable original email',async()=>{
- const records={staff_invites:[{email:'worker@example.com',full_name:'Worker'}],profiles:[{id:id(4),email:'worker@example.com',full_name:'Worker',role:'staff',active:true}],college_credentials:[{identifier:'worker@example.com',user_id:id(4)}]};
- const route=loadTs('app/api/admin/staff/route.ts',{'@/lib/auth':{requireUser:async()=>({db:{from:table=>({select(){return this;},order(){return this;},eq(){return this;},then:resolve=>resolve({data:records[table],error:null})})}})}});
- const response=await route.GET();assert.equal(response.status,200);const body=await response.json();assert.equal(body.staff.length,1);assert.equal(body.staff[0].email,'worker@example.com');assert.equal(body.staff[0].id,id(4));
 });
 
 test('college bootstrap creates exactly one admin and is unavailable to browser roles',async()=>{

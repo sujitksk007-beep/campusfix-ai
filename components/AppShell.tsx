@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Bell, Building2, CircleHelp, LayoutDashboard, LogOut, Plus, Settings2, ShieldCheck, Users, Wrench, Moon, Sun } from "lucide-react";
@@ -7,7 +8,9 @@ import { useTheme } from "@/components/theme-provider";
 import { api, useApi, type Profile, type Role } from "./api";
 import { ErrorMessage, Loading } from "./UI";
 import { SignOutContext } from "./SignOutContext";
-import { version } from "../package.json";
+import packageJson from "../package.json";
+
+const version = packageJson.version;
 
 const emptySubscribe = () => () => {};
 function useMounted() {
@@ -19,7 +22,7 @@ export const useProfile = () => useContext(ProfileContext);
 
 const navByRole = {
   student: [
-    { href: "/student", label: "My reports", icon: LayoutDashboard },
+    { href: "/student/reports", label: "My reports", icon: LayoutDashboard },
     { href: "/student/new-complaint", label: "Report an issue", icon: Plus },
   ],
   staff: [{ href: "/staff", label: "Work queue", icon: Wrench }, {href:"/staff/issues",label:"Grouped issues",icon:Wrench}],
@@ -28,6 +31,7 @@ const navByRole = {
     { href: "/admin/storage", label: "Evidence storage", icon: ShieldCheck },
     { href: "/admin/issues", label: "Grouped issues", icon: Wrench },
     { href: "/admin/activation", label: "Account activation", icon: Users },
+    { href: "/admin/password-resets", label: "Password reset requests", icon: ShieldCheck },
     { href: "/admin/rooms", label: "Blocks & rooms", icon: Building2 },
     { href: "/admin/hostels", label: "Hostels", icon: Building2 },
     { href: "/admin/staff", label: "Staff directory", icon: Users },
@@ -74,7 +78,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
       <main className="guard-page">
         <Link href="/" className="brand">
           <span className="brand-mark" style={{ background: "transparent", padding: 0 }}>
-            <img src="/branding/nit-patna-logo.png" alt="NIT Patna logo" width={32} height={32} style={{ objectFit: 'contain', flexShrink: 0 }} />
+            <Image src="/branding/nit-patna-logo.png" alt="NIT Patna logo" width={32} height={32} style={{ objectFit: "contain", flexShrink: 0 }} />
           </span>
           CampusFix
         </Link>
@@ -102,7 +106,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
         <aside className="sidebar">
           <Link href={`/${profile.role}`} className="brand">
             <span className="brand-mark" style={{ background: "transparent", padding: 0 }}>
-              <img src="/branding/nit-patna-logo.png" alt="NIT Patna logo" width={32} height={32} style={{ objectFit: 'contain', flexShrink: 0 }} />
+              <Image src="/branding/nit-patna-logo.png" alt="NIT Patna logo" width={32} height={32} style={{ objectFit: "contain", flexShrink: 0 }} />
             </span>
             <span>
               CampusFix<span className="brand-sub">NIT PATNA</span>

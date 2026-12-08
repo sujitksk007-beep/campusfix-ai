@@ -1,9 +1,11 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, useApi } from "@/components/api";
 type Admission = {status:string;full_name:string;enrollment_number:string};
 export default function Onboarding() {
+  const router=useRouter();
   const {data,error,loading,refresh}=useApi<{email:string;institution:{name:string;support_email:string;admission_instructions:string};admission:Admission|null}>("/api/admission");
   const [name,setName]=useState(""); const [enrollment,setEnrollment]=useState("");
   const [busy,setBusy]=useState(false); const [message,setMessage]=useState("");
@@ -19,6 +21,6 @@ export default function Onboarding() {
     {data.admission&&<p role="status">Approval pending for {data.admission.full_name}, enrollment {data.admission.enrollment_number}. You can correct your request below.</p>}
     <form onSubmit={submit} className="account-form"><label>Full name<input required maxLength={120} autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label><label>Enrollment / registration number<input required maxLength={40} value={enrollment} onChange={e=>setEnrollment(e.target.value)}/></label><button className="button primary" disabled={busy}>{busy?"Submitting…":data.admission?"Update request":"Request student access"}</button></form></>}
     {data.institution.support_email&&<p>Need help? <a href={`mailto:${data.institution.support_email}`}>{data.institution.support_email}</a></p>}</>}
-    {message&&<p role="status">{message}</p>}<p><button className="button secondary" onClick={()=>void refresh()}>Check approval status</button></p><p><button className="button secondary" onClick={async()=>{try{await api("/api/auth/logout",{method:"POST"});window.location.assign("/login");}catch(err){setMessage(err instanceof Error?err.message:"Sign out failed.");}}}>Sign out</button></p>
+    {message&&<p role="status">{message}</p>}<p><button className="button secondary" onClick={()=>void refresh()}>Check approval status</button></p><p><button className="button secondary" onClick={async()=>{try{await api("/api/auth/logout",{method:"POST"});router.replace("/login");}catch(err){setMessage(err instanceof Error?err.message:"Sign out failed.");}}}>Sign out</button></p>
   </section></main>;
 }

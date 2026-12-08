@@ -1,26 +1,42 @@
-# NIT Patna authentication implementation — 2026-10-23
+# NIT Patna authentication implementation
 
-Current status: **HOSTED MIGRATIONS APPLIED; REAL ADMIN SESSION VERIFIED.** The 11 pending migrations were applied on 23 October 2026 and all 22 ledger versions now match. The setup error is resolved; existing data is preserved. Admin dashboard/reload/logout passed using an owner-authorized provider link. Owner password sign-in and Student/Staff acceptance remain pending; email delivery remains untested. See `../CAMPUS_FIX_PROGRESS.md` for current evidence. Sections below retain the pre-deployment investigation history.
+Last local security review: **2 December 2026**. This checkout uses email-confirmed student registration, password-based login, provider-issued recovery links, secure two-inbox email changes, and provider-confirmed existing profiles. Registration, recovery, and re-verification fail closed unless `AUTH_EMAIL_DELIVERY_READY=true`. This review's local changes have not been deployed or accepted against hosted Supabase.
 
-## Verified starting state
+Earlier hosted migration and Admin-session evidence below is dated 23 October 2026; it does not prove the current code, email settings, SMTP delivery, or a current hosted release. Check `../CAMPUS_FIX_PROGRESS.md` and repeat hosted acceptance before release.
+
+Current student eligibility checks exact verified `@nitp.ac.in` email ownership and provider-stored password setup. It does not check enrollment-roster membership; the domain can also be used by non-students. Add enrollment approval if the product must restrict accounts to current students.
+
+## Current local authentication behavior
+
+- `/api/auth/register` sends a provider email link only. It rejects supplied roles and passwords, does not directly confirm Auth users, and does not create a profile before the provider link is verified.
+- `/api/auth/login` validates the submitted password with Supabase. It never auto-confirms an unverified account or silently completes first-password onboarding.
+- `/api/auth/recover` accepts only an email address and asks Supabase to send a recovery link. Password updates require the provider-verified recovery session.
+- `/api/auth/reverify` requires the existing student's password, then uses Supabase secure email change. The new email is linked to the existing profile only after provider verification and administrator action.
+- `/api/auth/session` requires a provider-confirmed user and an already provisioned profile; it cannot confirm or create users.
+- `AUTH_EMAIL_DELIVERY_READY` defaults to off. Keep it off until an authorized mailbox completes registration, recovery, and secure email-change flows.
+- Student, staff, and admin role checks remain server-side. Staff account creation requires an admin-issued invitation; student signup cannot select a role.
+
+Everything after this section includes dated investigation and migration history. Where that history describes an older auth flow or conflicts with these current local routes, treat it as historical evidence rather than current setup instructions.
+
+## Historical hosted starting state (23 October 2026)
 
 The application URL and linked Supabase reference both identify `loyufosfiojqvqtdxudn`. Supabase Auth is the sole selected provider. Fresh hosted inspection found 4 profiles (3 students, 1 active administrator, 0 staff), 4 complaints, 4 existing timeline rows, 10 notifications and 12 Auth identities. All three students use non-NITP email addresses. All profile UUIDs/emails match Supabase identities; one profile also retains a historical Clerk mapping. The existing administrator is active and has a matching verified Supabase identity. No identity, password, role, complaint or historical row was changed remotely.
 
 `supabase migration list --linked` still fails with `AccessTokenRequiredError`. The service-role REST key is usable but cannot authorize the CLI migration workflow. Session columns, the session function and the previous eight new tables are still missing/unavailable. `scripts/nitp-owner-recovery.mjs --issue` refused to issue a recovery link because the hosted session columns are absent. **Admin access has not been restored.**
 
-## Implementation
+## Historical implementation notes
 
-- `lib/nitp-policy.ts`: normalized exact email parsing, exact `nitp.ac.in` student domain, current approved roster and password validation. NIT Patna name is fixed in account-settings writes.
+- `lib/nitp-policy.ts`: normalized exact email parsing, exact `nitp.ac.in` student domain, delivery-readiness gate, safe callback URL and password validation. NIT Patna name is fixed in account-settings writes.
 - `lib/auth-provider.ts`: fail closed for any provider selection other than Supabase; no automatic fallback. Clerk mappings/dependencies remain for historical data/code compatibility but cannot be selected as the active provider.
-- `lib/auth.ts`: enforce Student domain and roster on every protected request, in addition to provider-verified identity, active role and session checks.
+- `lib/auth.ts`: enforce provider-verified identity, active role and session checks on every protected request.
 - `lib/admission.ts`: verified Supabase admission identity replaces the active Clerk dependency.
-- Common email/password login at `/api/auth/login`; registration `/api/auth/register`; recovery request `/api/auth/recover`; verified password change `/api/auth/password`; fragment-based owner recovery verification `/api/auth/recovery/verify`; existing-student re-verification `/api/auth/reverify`.
+- Password login at `/api/auth/login`; provider email-link registration at `/api/auth/register`; provider recovery at `/api/auth/recover`; verified password change at `/api/auth/password`; fragment-based owner recovery verification at `/api/auth/recovery/verify`; existing-student secure email change at `/api/auth/reverify`.
 - `lib/auth-rate-limit.ts`: shared database-backed global and per-address limits before authentication or email operations.
 - `lib/recovery-session.ts`: signed HttpOnly, SameSite recovery grant bound to verified user/session, with 15-minute expiry. Password change requires this grant, existing active identity, and session cutoff persistence before changing the password. No role grant or reactivation occurs.
 - `/auth/callback`: no environment-email administrator bootstrap; verifies identity, provisions through SQL, then requires backend eligibility. Recovery token verification creates a restricted password-setting grant. Email templates must use the documented token-hash callback format below.
 - Staff Management generates private links for pending staff. `/api/admin/activation` issues/reissues only staff credentials; student offline activation is rejected. `/api/auth/college` is now invitation acceptance only, with real staff email. Existing staff passwords are changed only after current invitation finalization succeeds. Deactivation and assignment management remain backend-controlled.
-- `components/CollegeLogin.tsx`, `/login`, `/signup`, `/auth/recovery`: common mobile-friendly email/password UI, student registration, forgotten-password form, private invitation acceptance and legacy-student re-verification. No role selector. Tokens in invitation/owner links are in fragments and removed from the address bar after capture.
-- `/api/admin/student-link` and People & access linking form preserve the existing student UUID after provider email-change verification and roster approval. Historical complaints remain attached. Approved enrollment can be revoked from the roster UI.
+- `components/CollegeLogin.tsx`, `/login`, `/signup`, `/auth/recovery`: mobile-friendly login, email-link student registration, provider recovery, private invitation acceptance and legacy-student re-verification. No role selector. Tokens in invitation/owner links are in fragments and removed from the address bar after capture.
+- `/api/admin/student-link` and People & access linking form preserve the existing student UUID after provider email-change verification. Historical complaints remain attached.
 - `scripts/nitp-owner-recovery.mjs`: deployment-owner-only recovery of an existing verified active Admin. Writes a provider-generated, expiring single-use recovery link to a private local HTML file; never changes passwords/roles or sends email. No duplicate bootstrap was necessary because an Admin already exists.
 
 ## Migration and security review

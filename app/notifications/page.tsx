@@ -9,13 +9,17 @@ export default function NotificationsPage() {
   const profile = useProfile();
   const { data, loading, error, refresh } = useApi<{ notifications: Notification[] }>("/api/notifications");
   const [marking, setMarking] = useState(false);
+  const [markError, setMarkError] = useState("");
 
   const handleMarkAll = async () => {
     setMarking(true);
+    setMarkError("");
     try {
       await api("/api/notifications", { method: "PATCH" });
       window.dispatchEvent(new Event("campusfix:notifications"));
       refresh();
+    } catch (failure) {
+      setMarkError(failure instanceof Error ? failure.message : "Notifications could not be updated.");
     } finally {
       setMarking(false);
     }
@@ -37,6 +41,7 @@ export default function NotificationsPage() {
           </button>
         )}
       </div>
+      {markError && <p role="alert" className="auth-form-error">{markError}</p>}
 
       {loading ? <Loading /> : error ? (
         <div style={{ color: "#E50914" }}>{error}</div>

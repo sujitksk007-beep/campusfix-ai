@@ -81,7 +81,7 @@ function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate:
           <h3 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text)', marginBottom: '0.25rem' }}>{issue.title}</h3>
           <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '0.5rem' }}>{issue.description}</p>
           <div style={{ display: 'flex', gap: '1rem', color: 'var(--muted)', fontSize: '0.85rem' }}>
-            <span>📍 {issue.location}</span>
+            <span>📍 {issue.location || (issue.room_number ? `Room ${issue.room_number}` : "Not specified")}</span>
             <span>🏷️ {issue.category}</span>
           </div>
         </div>

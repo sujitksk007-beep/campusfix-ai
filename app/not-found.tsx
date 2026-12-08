@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Building2, ArrowLeft } from "lucide-react";
+import Image from "next/image";
+import { ArrowLeft } from "lucide-react";
 
 export default function NotFound() {
   return (
@@ -17,7 +18,7 @@ export default function NotFound() {
       padding: "2rem"
     }}>
       <Link href="/" style={{ display: "flex", alignItems: "center", gap: "10px", color: "#E50914", fontSize: "24px", fontFamily: "'Bebas Neue', sans-serif", letterSpacing: "2px", textDecoration: "none" }}>
-        <span style={{ background: "transparent", borderRadius: "8px", padding: "6px", display: "grid", placeItems: "center" }}><img src="/branding/nit-patna-logo.png" alt="NIT Patna logo" width={32} height={32} style={{ objectFit: 'contain', flexShrink: 0 }} /></span>
+        <span style={{ background: "transparent", borderRadius: "8px", padding: "6px", display: "grid", placeItems: "center" }}><Image src="/branding/nit-patna-logo.png" alt="NIT Patna logo" width={32} height={32} style={{ objectFit: "contain", flexShrink: 0 }} /></span>
         CampusFix
       </Link>
       <div style={{ fontSize: "120px", fontFamily: "'Bebas Neue', sans-serif", color: "#E50914", lineHeight: 1 }}>404</div>

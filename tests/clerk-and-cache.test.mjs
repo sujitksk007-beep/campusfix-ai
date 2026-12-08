@@ -42,15 +42,13 @@ test("Clerk deactivated accounts and unavailable database fail closed", async ()
   await assert.rejects(clerkHarness({dbError:{code:"42703"}}).clerkContext(), e => e.status === 503);
   await assert.rejects(clerkHarness({missing:true,rpcError:{code:"23505"}}).syncClerkProfile(), e => e.status === 409);
 });
-test("logout revokes actual Clerk session and never reports provider failure as success", async () => {
+test("logout uses the Auth.js session action and never reports failed clearing as success", async () => {
   for (const failed of [false,true]) {
-    const revoked = [];
-    const { POST } = loadTs("app/api/auth/logout/route.ts", {
-      "@/lib/auth-provider": { authProvider: () => "clerk" },
-      "@clerk/nextjs/server": { auth: async () => ({sessionId:"session_test"}), clerkClient: async () => ({sessions:{revokeSession: async id => {revoked.push(id); if(failed) throw new Error("provider failed");}}}) },
-    });
+    let calls=0;
+    const { POST } = loadTs("app/api/auth/logout/route.ts", {"@/auth":{signOut:async options=>{calls++;assert.deepEqual(options,{redirect:false});if(failed)throw new Error("cookie clearing failed");}}});
     const response = await POST(new Request("http://localhost:3000/api/auth/logout", {method:"POST",headers:{Origin:"http://localhost:3000"}}));
-    assert.equal(response.status, failed ? 503 : 200); assert.deepEqual(revoked,["session_test"]);
+    assert.equal(response.status, failed ? 500 : 200);assert.equal(calls,1);
+    if(failed)assert.equal((await response.json()).success,undefined);
   }
 });
 test("private request cache deduplicates reads and discards results from signed-out sessions", async () => {

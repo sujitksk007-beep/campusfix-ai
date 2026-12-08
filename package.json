@@ -10,19 +10,27 @@
     "test": "node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:browser": "node tests/browser-smoke.mjs",
+    "test:browser:next": "node --env-file=.env.local tests/next-browser.mjs",
     "test:browser:security": "node tests/security-browser.mjs",
-    "test:ui:serve": "node tests/ui-harness.mjs",
     "benchmark:database": "node tests/capacity-benchmark.mjs",
     "benchmark:browser": "node tests/performance-browser.mjs",
     "check:backend": "node --env-file=.env.local tests/backend-preflight.mjs",
-    "release:check": "node scripts/release-check.mjs"
+    "release:check": "node scripts/release-check.mjs",
+    "admin:bootstrap": "node --env-file=.env.local scripts/admin-bootstrap.mjs",
+    "admin:recover-password": "node --env-file=.env.local scripts/admin-password-recovery.mjs",
+    "database:v2:check": "node --env-file=.env.local scripts/campusfix-v2-db-check.mjs",
+    "database:v2:roles": "node --env-file=.env.local scripts/campusfix-v2-role-check.mjs",
+    "benchmark:database:v2": "node --env-file=.env.local scripts/campusfix-v2-benchmark.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.4",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "2.116.0",
+    "argon2": "^0.45.2",
     "lucide-react": "^0.468.0",
-    "next": "16.4.3",
+    "next": "16.4.6",
+    "next-auth": "^5.0.0-beta.32",
+    "pg": "^8.23.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "server-only": "^0.0.1",
@@ -32,11 +40,13 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "playwright-core": "^1.63.0",
+    "supabase": "3.5.0",
     "typescript": "^5.7.0"
   }
 }

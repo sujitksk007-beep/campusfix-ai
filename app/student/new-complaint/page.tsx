@@ -5,6 +5,7 @@ import { api, ApiError, useApi, type Hostel } from "@/components/api";
 import { useRouter } from "next/navigation";
 import { Upload, ArrowLeft, Send, Loader2 } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { Loading } from "@/components/UI";
 
 import { compressPhoto } from "@/lib/compress-photo";
@@ -12,13 +13,13 @@ import { compressPhoto } from "@/lib/compress-photo";
 const CATEGORIES = ["Electrical Maintenance","Plumbing / Water Issues","Wi-Fi / Connectivity","Housekeeping","Security","Civil / Structural","Campus Administration","Other"];
 type Floor={id:string;label:string};
 type Room={id:string;room:string;block:string;floor:string};
-function LocationChoices({hostel,floor,room,onFloor,onRoom}:{hostel:string;floor:string;room:string;onFloor:(id:string)=>void;onRoom:(id:string)=>void}){
+function LocationChoices({hostel,floor,roomNumber,onFloor,onRoom,onRoomNumber}:{hostel:string;floor:string;roomNumber:string;onFloor:(id:string)=>void;onRoom:(id:string)=>void;onRoomNumber:(value:string)=>void}){
  const {data,error}=useApi<{floors:Floor[]}>(`/api/floors?hostel=${hostel}`);
- return <><label>Floor<select aria-label="Floor" required value={floor} onChange={e=>onFloor(e.target.value)}><option value="">Choose floor</option>{data?.floors.map(f=><option value={f.id} key={f.id}>{f.label}</option>)}</select></label>{error&&<p role="alert">{error}</p>}{floor&&<RoomChoice key={floor} hostel={hostel} floor={floor} room={room} onRoom={onRoom}/>}</>;
+ return <><label>Floor<select aria-label="Floor" required value={floor} onChange={e=>onFloor(e.target.value)}><option value="">Choose floor</option>{data?.floors.map(f=><option value={f.id} key={f.id}>{f.label}</option>)}</select></label>{error&&<p role="alert">{error}</p>}{floor&&<RoomChoice key={floor} hostel={hostel} floor={floor} roomNumber={roomNumber} onRoom={onRoom} onRoomNumber={onRoomNumber}/>}</>;
 }
-function RoomChoice({hostel,floor,room,onRoom}:{hostel:string;floor:string;room:string;onRoom:(id:string)=>void}){
+function RoomChoice({hostel,floor,roomNumber,onRoom,onRoomNumber}:{hostel:string;floor:string;roomNumber:string;onRoom:(id:string)=>void;onRoomNumber:(value:string)=>void}){
  const [page,setPage]=useState(0);const {data,error}=useApi<{rooms:Room[];total:number}>(`/api/rooms?hostel=${hostel}&floor=${floor}&page=${page}`);
- return <><label>Room<select aria-label="Room" required value={room} onChange={e=>onRoom(e.target.value)}><option value="">Choose room</option>{data?.rooms.map(r=><option key={r.id} value={r.id}>{r.block} · {r.room}</option>)}</select></label>{data?.total===0&&<p>No rooms configured on this floor. Contact the administrator to add the actual room records.</p>}{error&&<p role="alert">{error}</p>}{(data?.total||0)>100&&<div><button type="button" disabled={!page} onClick={()=>{setPage(page-1);onRoom("");}}>Previous rooms</button><button type="button" disabled={(page+1)*100>=(data?.total||0)} onClick={()=>{setPage(page+1);onRoom("");}}>More rooms</button></div>}</>;
+ return <><label>Room number (optional)<input aria-label="Room number (optional)" list={`room-options-${floor}`} value={roomNumber} onChange={e=>{const value=e.target.value;const match=data?.rooms.find(r=>`${r.block} · ${r.room}`===value||r.room===value);onRoom(match?.id??"");onRoomNumber(match?.room??value);}} placeholder="e.g. 204, B-12, Common Washroom" maxLength={80}/></label><datalist id={`room-options-${floor}`}>{data?.rooms.map(r=><option key={r.id} value={`${r.block} · ${r.room}`}/>)}</datalist>{error&&<p role="alert">{error}</p>}{(data?.total||0)>100&&<div><button type="button" disabled={!page} onClick={()=>{setPage(page-1);onRoom("");}}>Previous rooms</button><button type="button" disabled={(page+1)*100>=(data?.total||0)} onClick={()=>{setPage(page+1);onRoom("");}}>More rooms</button></div>}</>;
 }
 
 export default function NewComplaint() {
@@ -26,7 +27,7 @@ export default function NewComplaint() {
   const { data: hostelsData, loading: hostelsLoading } = useApi<{ hostels: Hostel[] }>("/api/hostels");
   const hostels = hostelsData?.hostels || [];
 
-  const [form, setForm] = useState({ title: "", description: "", category: CATEGORIES[0], building: "", floor_id:"",room_id:"" });
+  const [form, setForm] = useState({ title: "", description: "", category: CATEGORIES[0], building: "", floor_id:"",room_id:"",room_number:"" });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -40,13 +41,13 @@ export default function NewComplaint() {
   const submission = useRef<{ signature: string; id: string } | null>(null);
   const inFlight = useRef(false);
 
-  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v,...(k==="building"?{floor_id:"",room_id:""}:k==="floor_id"?{room_id:""}:{}) }));
+  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v,...(k==="building"?{floor_id:"",room_id:"",room_number:""}:k==="floor_id"?{room_id:"",room_number:""}:{}) }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (inFlight.current) return;
-    if (!form.building||!form.floor_id||!form.room_id) {
-      setError("Please select a hostel, floor and configured room.");
+    if (!form.building||!form.floor_id) {
+      setError("Please select a hostel and floor.");
       return;
     }
     inFlight.current = true;
@@ -73,6 +74,8 @@ export default function NewComplaint() {
         body: JSON.stringify({
           ...form,
           request_id: submission.current.id,
+          room_id: form.room_id || null,
+          room_number: form.room_number.trim() || null,
           image_path: uploadedPath.current,
           hostel_id: selectedHostel?.id,
           building: selectedHostel?.name || form.building,
@@ -130,7 +133,7 @@ export default function NewComplaint() {
           </div>
         </div>
 
-        {form.building&&<LocationChoices key={form.building} hostel={form.building} floor={form.floor_id} room={form.room_id} onFloor={id=>set("floor_id",id)} onRoom={id=>set("room_id",id)}/>}
+        {form.building&&<LocationChoices key={form.building} hostel={form.building} floor={form.floor_id} roomNumber={form.room_number} onFloor={id=>set("floor_id",id)} onRoom={id=>set("room_id",id)} onRoomNumber={value=>set("room_number",value)}/>}
         <div>
           <label htmlFor="complaint-photo" style={{ display: "block", fontWeight: 600, marginBottom: "0.5rem" }}><Upload size={16} /> Photo evidence (optional)</label>
           <input id="complaint-photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled={submitting || processing} onChange={event=>void choosePhoto(event.target.files?.[0])} />
@@ -138,7 +141,7 @@ export default function NewComplaint() {
           <input id="camera-photo" type="file" accept="image/*" capture="environment" disabled={submitting || processing} onChange={event=>void choosePhoto(event.target.files?.[0])} />
           {processing && <p role="status">Compressing photo…</p>}
           {uploadProgress!==null&&<p role="status">Uploading photo: {uploadProgress}%{uploadProgress===100?" — checking storage…":""}</p>}
-          {photo && preview && <><img src={preview} alt="Compressed evidence preview — check details are readable" style={{maxWidth:"100%",maxHeight:320,borderRadius:12}}/><p>{Math.round(photo.size/1000)} KB. Confirm important details are readable.</p><button type="button" className="button secondary" onClick={removePhoto}>Remove photo / submit text only</button></>}
+          {photo && preview && <><div style={{position:"relative",width:"100%",height:320,borderRadius:12,overflow:"hidden"}}><Image src={preview} alt="Compressed evidence preview — check details are readable" fill sizes="(max-width: 768px) 100vw, 640px" unoptimized style={{objectFit:"contain"}} /></div><p>{Math.round(photo.size/1000)} KB. Confirm important details are readable.</p><button type="button" className="button secondary" onClick={removePhoto}>Remove photo / submit text only</button></>}
           <p style={{color:"var(--muted)"}}>One private photo, compressed to at most 1280 pixels and 512 KB. Photos are deleted after verified closure. If uploads are unavailable, remove the photo to submit text only.</p>
         </div>
         <button type="submit" disabled={submitting || hostelsLoading || processing} className="button primary" style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "0.5rem" }}>
