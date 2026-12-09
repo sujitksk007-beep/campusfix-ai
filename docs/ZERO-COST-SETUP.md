@@ -26,7 +26,7 @@ Copy required values from `.env.zero-cost.example` into a private local environm
 
 The local migration directory is not proof of the hosted schema. Before any deployment, authenticate to the intended Supabase project, inspect its migration ledger and schema, take an approved backup, rehearse the exact unapplied migrations, and verify preservation. Never run `db reset`, manually mark migrations applied, use old generated SQL bundles, or bootstrap a replacement admin to bypass a problem. Deployment changes are outside the local checks in this review.
 
-Deploy the Next.js server application with a host that supports its route handlers, cookies, and image processing. Set the public Supabase URL and anon key in the client build environment; set the service-role key and other secrets only on the server. Point `APP_URL` to the deployed HTTPS origin. Verify the chosen host's current billing limits, build adapter, runtime, and image support directly before relying on a free-tier claim.
+Deploy the Next.js server application with a host that supports its route handlers, cookies, and image processing. Set the public Supabase URL and anon key in the client build environment; set the service-role key and other secrets only on the server. Set `APP_URL` to the deployed HTTPS origin (for example, the production `*.vercel.app` address). Staff invitation and password recovery links use this public origin; production rejects loopback origins so `127.0.0.1`/`localhost` links are never emailed. In Supabase Auth URL Configuration, allow the deployed URL and the exact callback redirects used by the app. Verify the chosen host's current billing limits, build adapter, runtime, and image support directly before relying on a free-tier claim.
 
 ## Release acceptance
 

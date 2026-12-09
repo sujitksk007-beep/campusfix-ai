@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { currentCampusContext } from "@/lib/campusfix-session";
+import { appOrigin } from "@/lib/app-origin";
 import { hashPassword, normalizeUsername, withIdentity } from "@/lib/database";
 import { createServiceClient } from "@/lib/supabase-server";
 import { assertSameOrigin, errorResponse, HttpError, readJson } from "@/lib/http";
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
     const phone = rawPhone ? textField(rawPhone, "Phone", 7, 20) : null;
     if (!Array.isArray(body.hostel_ids) || body.hostel_ids.length < 1 || body.hostel_ids.length > 100) throw new HttpError(400, "Select at least one assigned hostel.");
     const hostelIds = [...new Set(body.hostel_ids.map((id: unknown) => uuidField(id, "Hostel")))];
+    const origin = appOrigin(request);
     const initialHash = await hashPassword(randomBytes(32).toString("base64url"));
 
     const result = await withIdentity(identity, async client => {
@@ -63,7 +65,6 @@ export async function POST(request: Request) {
       await client.query("INSERT INTO app.account_audit(actor_id,action,target,details) VALUES($1,$2,$3,$4::jsonb)", [identity.id, existing.rowCount ? "update_staff" : "create_staff", email, JSON.stringify({ department, hostel_ids: hostelIds })]);
       return { staff: { id: staffId, email, full_name: name, department, phone, call_enabled: false, active: true, activation_status: "PENDING_ACTIVATION", hostel_ids: hostelIds }, token };
     });
-    const origin = new URL(process.env.APP_URL || request.url).origin;
     const invitation_url = `${origin}/staff/setup?token=${encodeURIComponent(result.token)}`;
     let invite_error: string | undefined;
     try {

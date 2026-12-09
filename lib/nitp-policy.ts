@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HttpError } from "./http";
+import { appOrigin } from "./app-origin";
 export const INSTITUTION_NAME = "National Institute of Technology Patna";
 export function accountEmail(value: unknown): string {
   if (typeof value !== "string") throw new HttpError(400, "Enter a valid email address.");
@@ -26,21 +27,7 @@ export function requireEmailDelivery() {
   }
 }
 export function authCallbackUrl(flow?: "recovery" | "reverify") {
-  const value = process.env.APP_URL?.trim();
-  if (!value) throw new HttpError(503, "Email sign-in is not configured yet.");
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new HttpError(503, "Email sign-in is not configured yet.");
-  }
-  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new HttpError(503, "Email sign-in is not configured yet.");
-  }
-  const localDevelopment = process.env.NODE_ENV !== "production" && url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.protocol !== "https:" && !localDevelopment) {
-    throw new HttpError(503, "Email sign-in requires a public HTTPS application URL.");
-  }
+  const url = new URL(appOrigin());
   url.pathname = "/auth/callback";
   if (flow) url.searchParams.set("flow", flow);
   return url.toString();

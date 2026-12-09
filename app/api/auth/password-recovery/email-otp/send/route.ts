@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { assertSameOrigin, errorResponse, HttpError, readJson } from "@/lib/http";
 import { checkLoginRateLimit, lookupLogin } from "@/lib/database";
+import { appOrigin } from "@/lib/app-origin";
 
 const emailPattern = /^[a-z0-9][a-z0-9._-]{1,63}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
@@ -32,9 +33,7 @@ export async function POST(request: Request) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const appUrl = process.env.APP_URL?.trim();
-    if (!appUrl) throw new HttpError(503, "Password recovery is not configured with an application URL.");
-    const redirectTo = new URL("/auth/email-session?flow=recovery", appUrl).toString();
+    const redirectTo = new URL("/auth/email-session?flow=recovery", appOrigin(request)).toString();
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
 
     if (error) {
