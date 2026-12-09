@@ -280,7 +280,7 @@ h1, h2, h3, p { overflow-wrap: break-word; }
 .card-header { display: flex; gap: 20px; align-items: center; justify-content: space-between; margin-bottom: 24px; }
 .card h2, .card-header h2 { font-size: 28px; font-weight: normal; font-family: 'Bebas Neue'; margin: 0 0 10px; color: var(--text); }
 .card-header p, .card-description { font-size: 14px; line-height: 1.6; color: var(--muted); margin: 0; }
-.table-wrap { overflow-x: auto; margin: 0 -30px -30px; border-radius: 0 0 8px 8px; }
+.table-wrap { position: relative; overflow-x: auto; margin: 0 -30px -30px; border-radius: 0 0 8px 8px; }
 table { border-collapse: collapse; width: 100%; text-align: left; min-width: 810px; }
 th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); background: var(--soft); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px 24px; white-space: nowrap; }
 td { padding: 20px 24px; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.6; }

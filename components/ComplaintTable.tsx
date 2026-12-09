@@ -27,7 +27,7 @@ export function ComplaintTable({
             <th scope="col">Priority</th>
             <th scope="col">Status</th>
             <th scope="col">Department</th>
-            <th scope="col"><span className="sr-only">Details</span></th>
+            <th scope="col">Details</th>
           </tr>
         </thead>
         <tbody>
