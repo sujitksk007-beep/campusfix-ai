@@ -10,6 +10,9 @@ export const DEPARTMENTS = [
   "General Administration",
 ] as const;
 
+export const ALL_DEPARTMENTS = "All Departments" as const;
+export const STAFF_DEPARTMENTS = [ALL_DEPARTMENTS, ...DEPARTMENTS] as const;
+
 export const PRIORITY_ORDER: Record<Priority, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
 export type Classification = {

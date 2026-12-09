@@ -135,7 +135,7 @@ test("approval assigns only an activated staff member in the department and host
   const current = { ...complaint, hostel_id: hostel };
   const worker = { id: reporterId, role: "staff", active: true, department: complaint.department, staff_hostels: [{ hostel_id: hostel }] };
   for (const [staff, expected] of [
-    [worker, 200], [{ ...worker, active: false }, 400],
+    [worker, 200], [{ ...worker, department: "All Departments" }, 200], [{ ...worker, active: false }, 400],
     [{ ...worker, department: "IT Services" }, 400], [{ ...worker, staff_hostels: [] }, 400],
   ]) {
     const db = database([{ data: current, error: null }, { data: staff, error: null }, { data: { ...current, status: "approved" }, error: null }]);

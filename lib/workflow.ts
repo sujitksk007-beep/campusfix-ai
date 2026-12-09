@@ -1,10 +1,11 @@
+import { ALL_DEPARTMENTS } from "./priority";
 import type { Complaint, ComplaintStatus, Profile } from "./types";
 
 export function canReadComplaint(profile: Profile, complaint: Complaint): boolean {
   if (profile.role === "admin") return true;
   if (profile.role === "student") return complaint.reporter_id === profile.id;
   if (profile.role === "staff") {
-    if (!profile.department || profile.department !== complaint.department) return false;
+    if (!profile.department || (profile.department !== ALL_DEPARTMENTS && profile.department !== complaint.department)) return false;
     if (complaint.hostel_id) {
       if (!profile.staff_hostels || profile.staff_hostels.length === 0) return false;
       return profile.staff_hostels.some((sh) => sh.hostel_id === complaint.hostel_id);

@@ -764,6 +764,25 @@ END $$;
 REVOKE ALL ON FUNCTION app.consume_staff_setup(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.consume_staff_setup(text, text) TO authenticated;
 
+CREATE OR REPLACE FUNCTION app.staff_matches_department(p_uid uuid, p_dept text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM app.profiles p
+    WHERE p.id = p_uid
+      AND p.role = 'staff'
+      AND p.account_status = 'ACTIVE'
+      AND (p.department = p_dept OR p.department = 'All Departments')
+  )
+$$;
+REVOKE ALL ON FUNCTION app.staff_matches_department(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.staff_matches_department(uuid, text) TO authenticated;
+
 -- RLS policies on all app.* tables
 DO $$
 DECLARE t text; read_expr text;
@@ -780,8 +799,8 @@ BEGIN
     EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY', t);
     read_expr := CASE t
       WHEN 'profiles' THEN 'id=private.current_user_id()'
-      WHEN 'complaints' THEN '(reporter_id=private.current_user_id() OR private.current_role()=''admin'' OR (private.current_role()=''staff'' AND department=(SELECT department FROM app.profiles WHERE id=private.current_user_id())))'
-      WHEN 'complaint_updates' THEN '(EXISTS(SELECT 1 FROM app.complaints c WHERE c.id=complaint_id AND (c.reporter_id=private.current_user_id() OR private.current_role()=''admin'' OR (private.current_role()=''staff'' AND c.department=(SELECT department FROM app.profiles WHERE id=private.current_user_id())))))'
+      WHEN 'complaints' THEN '(reporter_id=private.current_user_id() OR private.current_role()=''admin'' OR (private.current_role()=''staff'' AND app.staff_matches_department(private.current_user_id(), department)))'
+      WHEN 'complaint_updates' THEN '(EXISTS(SELECT 1 FROM app.complaints c WHERE c.id=complaint_id AND (c.reporter_id=private.current_user_id() OR private.current_role()=''admin'' OR (private.current_role()=''staff'' AND app.staff_matches_department(private.current_user_id(), c.department)))))'
       WHEN 'notifications' THEN 'user_id=private.current_user_id()'
       WHEN 'call_jobs' THEN '(recipient_id=private.current_user_id() OR private.current_role()=''admin'')'
       WHEN 'complaint_attachments' THEN '(owner_id=private.current_user_id() OR private.current_role()=''admin'')'
@@ -987,7 +1006,7 @@ CREATE POLICY complaints_staff_update
   FOR UPDATE TO authenticated
   USING (
     private.current_role() = 'staff'
-    AND department = (SELECT department FROM app.profiles WHERE id = private.current_user_id())
+    AND app.staff_matches_department(private.current_user_id(), department)
     AND (
       hostel_id IS NULL
       OR EXISTS (
@@ -1033,7 +1052,7 @@ CREATE POLICY complaint_updates_actor_insert
           c.reporter_id = private.current_user_id()
           OR (
             private.current_role() = 'staff'
-            AND c.department = (SELECT department FROM app.profiles WHERE id = private.current_user_id())
+            AND app.staff_matches_department(private.current_user_id(), c.department)
             AND (
               c.hostel_id IS NULL
               OR EXISTS (
@@ -1062,7 +1081,7 @@ CREATE POLICY notifications_actor_insert
           (private.current_role() = 'student' AND c.reporter_id = private.current_user_id())
           OR (
             private.current_role() = 'staff'
-            AND c.department = (SELECT department FROM app.profiles WHERE id = private.current_user_id())
+            AND app.staff_matches_department(private.current_user_id(), c.department)
             AND (
               c.hostel_id IS NULL
               OR EXISTS (

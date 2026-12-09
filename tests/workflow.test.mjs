@@ -17,6 +17,7 @@ test("students are isolated from each other's reports even if they guess an ID",
 test("department scope restricts staff and prevents staff from managing other departments", () => {
   assert.equal(canReadComplaint(staff, complaint), true);
   assert.equal(canReadComplaint({ ...staff, department: "IT Support" }, complaint), false);
+  assert.equal(canReadComplaint({ ...staff, department: "All Departments" }, complaint), true);
   assert.equal(canReadComplaint({ ...staff, department: null }, complaint), false);
   assert.equal(canReadComplaint(admin, complaint), true);
 });

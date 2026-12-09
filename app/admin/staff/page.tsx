@@ -2,6 +2,7 @@
 import { AppShell } from "@/components/AppShell";
 import { useApi, api, type StaffInvite, type Hostel } from "@/components/api";
 import { Loading } from "@/components/UI";
+import { STAFF_DEPARTMENTS } from "@/lib/priority";
 import { useState } from "react";
 import { Phone, UserPlus, Trash2 } from "lucide-react";
 
@@ -168,12 +169,9 @@ export default function StaffManagement() {
               <div>
                 <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: 600, color: 'var(--muted)' }}>Department</label>
                 <select value={department} onChange={e => setDepartment(e.target.value)} style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)' }}>
-                  <option value="IT Services">IT Services</option>
-                  <option value="Civil Maintenance">Civil Maintenance</option>
-                  <option value="Electrical Maintenance">Electrical Maintenance</option>
-                  <option value="Housekeeping">Housekeeping</option>
-                  <option value="Security">Security</option>
-                  <option value="Campus Administration">Campus Administration</option>
+                  {STAFF_DEPARTMENTS.map(dept => (
+                    <option key={dept} value={dept}>{dept}</option>
+                  ))}
                 </select>
               </div>
 

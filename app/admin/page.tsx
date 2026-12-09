@@ -9,7 +9,7 @@ import { Plus, Check, X, Copy } from "lucide-react";
 import { useState } from "react";
 import { ComplaintPhoto } from "@/components/ComplaintPhoto";
 import { dateTime } from "@/components/api";
-import { DEPARTMENTS } from "@/lib/priority";
+import { ALL_DEPARTMENTS, DEPARTMENTS } from "@/lib/priority";
 
 type DirectoryStaff = StaffInvite & { id?: string; whatsapp_number?: string };
 function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, staffList: DirectoryStaff[], onUpdate: () => void }) {
@@ -20,7 +20,7 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const eligibleStaff = staffList.filter((s) => {
-    const matchesDept = s.department === issue.department;
+    const matchesDept = s.department === ALL_DEPARTMENTS || s.department === issue.department;
     const matchesHostel = !issue.hostel_id || (s.hostel_ids && s.hostel_ids.includes(issue.hostel_id));
     return s.id && s.active && matchesDept && matchesHostel;
   });
@@ -132,7 +132,7 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
             <option value="">{`Select from ${issue.department} (Mapped to Hostel)...`}</option>
             {eligibleStaff.map((staff) => (
               <option key={staff.id || staff.email || ""} value={staff.id || staff.email || ""}>
-                {staff.full_name} ({staff.department}) - {staff.phone || staff.whatsapp_number || 'No WhatsApp'}
+                {staff.full_name} · {staff.email} ({staff.department})
               </option>
             ))}
           </select>

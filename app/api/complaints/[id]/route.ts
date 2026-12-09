@@ -5,7 +5,7 @@ import { withIdentity } from "@/lib/database";
 import { assertSameOrigin, errorResponse, HttpError, readJson } from "@/lib/http";
 import { allowedTransitions, canReadComplaint } from "@/lib/workflow";
 import { textField, uuidField } from "@/lib/validation";
-import { DEPARTMENTS } from "@/lib/priority";
+import { ALL_DEPARTMENTS, DEPARTMENTS } from "@/lib/priority";
 import type { Complaint, ComplaintStatus, Priority } from "@/lib/types";
 
 type Context = { params: Promise<{ id: string }> };
@@ -179,7 +179,7 @@ export async function PATCH(req: Request, context: Context) {
             if (!staffRow?.active || staffRow.role !== "staff") {
               throw new HttpError(400, "Select active staff.");
             }
-            if (staffRow.department !== (patch.department ?? complaint.department)) {
+            if (staffRow.department !== ALL_DEPARTMENTS && staffRow.department !== (patch.department ?? complaint.department)) {
               throw new HttpError(
                 400,
                 "Choose staff from the responsible department, or reroute the complaint with a reason.",

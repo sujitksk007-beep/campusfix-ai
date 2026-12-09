@@ -4,7 +4,7 @@ import { appOrigin } from "@/lib/app-origin";
 import { hashPassword, normalizeUsername, withIdentity } from "@/lib/database";
 import { createServiceClient } from "@/lib/supabase-server";
 import { assertSameOrigin, errorResponse, HttpError, readJson } from "@/lib/http";
-import { DEPARTMENTS } from "@/lib/priority";
+import { ALL_DEPARTMENTS, DEPARTMENTS } from "@/lib/priority";
 import { textField, uuidField } from "@/lib/validation";
 
 const issueSetupToken = async (client: import("pg").PoolClient, userId: string) => {
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     if (!email.includes("@")) throw new HttpError(400, "Enter the Staff member’s email as their sign-in username.");
     const name = textField(body.name, "Full name", 2, 120);
     const department = textField(body.department, "Department", 2, 80);
-    if (!(DEPARTMENTS as readonly string[]).includes(department)) throw new HttpError(400, "Choose a supported department.");
+    if (department !== ALL_DEPARTMENTS && !(DEPARTMENTS as readonly string[]).includes(department)) throw new HttpError(400, "Choose a supported department.");
     const rawPhone = typeof body.whatsapp_number === "string" ? body.whatsapp_number.trim() : "";
     const phone = rawPhone ? textField(rawPhone, "Phone", 7, 20) : null;
     if (!Array.isArray(body.hostel_ids) || body.hostel_ids.length < 1 || body.hostel_ids.length > 100) throw new HttpError(400, "Select at least one assigned hostel.");

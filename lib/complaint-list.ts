@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ALL_DEPARTMENTS } from "./priority";
 import type { Complaint, Profile } from "./types";
 import { HttpError } from "./http";
 import { databaseError, uuidField } from "./validation";
@@ -46,7 +47,7 @@ export async function listComplaints(db: SupabaseClient, profile: Profile, url: 
   if (profile.role === "student") query = query.eq("reporter_id", profile.id);
   if (profile.role === "staff") {
     if (!profile.department) return { complaints: [], next_cursor: null, snapshot };
-    query = query.eq("department", profile.department);
+    if (profile.department !== ALL_DEPARTMENTS) query = query.eq("department", profile.department);
     const hostels = (profile.staff_hostels ?? []).map(h => uuidField(h.hostel_id));
     query = hostels.length ? query.or(`hostel_id.is.null,hostel_id.in.(${hostels.join(",")})`) : query.is("hostel_id", null);
   }

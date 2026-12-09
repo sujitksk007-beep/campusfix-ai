@@ -2,6 +2,7 @@ import type { DbIdentity } from "./database";
 import { withIdentity } from "./database";
 import { HttpError } from "./http";
 import { parseComplaintQuery, STATUS_GROUPS, type ComplaintPage } from "./complaint-list";
+import { ALL_DEPARTMENTS } from "./priority";
 import { textField, uuidField } from "./validation";
 import type { Profile } from "./types";
 
@@ -20,7 +21,9 @@ export async function listCampusComplaints(identity: DbIdentity, profile: Profil
   if (profile.role === "student") add(index => `reporter_id = $${index}::uuid`, identity.id);
   if (profile.role === "staff") {
     if (!profile.department) return { complaints: [], next_cursor: null, snapshot };
-    add(index => `department = $${index}`, profile.department);
+    if (profile.department !== ALL_DEPARTMENTS) {
+      add(index => `department = $${index}`, profile.department);
+    }
     const hostels = (profile.staff_hostels ?? []).map(item => uuidField(item.hostel_id, "Hostel"));
     if (hostels.length) add(index => `(hostel_id IS NULL OR hostel_id = ANY($${index}::uuid[]))`, hostels);
     else clauses.push("hostel_id IS NULL");
