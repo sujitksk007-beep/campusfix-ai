@@ -213,17 +213,36 @@ function MetricCard({ title, value, color }: { title: string, value: number, col
 }
 
 export default function AdminDashboard() {
-  const { data, loading, error, refresh: refreshComplaints, pagination } = useComplaintsPage(60_000);
+  const { data, loading, error, refresh: refreshComplaints, pagination } = useComplaintsPage(30_000);
   const { data: staffData } = useApi<{ staff: DirectoryStaff[] }>("/api/admin/staff");
-  const { data: totals, error: statsError } = useApi<{ stats: { total: number; pending: number; active: number; resolved: number } }>("/api/complaints/stats", 60_000);
+  const { data: totals, error: statsError, refresh: refreshStats } = useApi<{ stats: { total: number; pending: number; active: number; resolved: number } }>("/api/complaints/stats", 30_000);
+
+  const refreshAll = () => {
+    void refreshComplaints();
+    void refreshStats();
+  };
+  const syncedPagination = {
+    ...pagination,
+    reset: () => {
+      pagination.reset();
+      void refreshStats();
+    },
+  };
+  const staffNames = Object.fromEntries(
+    (staffData?.staff || [])
+      .filter((s): s is DirectoryStaff & { id: string } => Boolean(s.id))
+      .map((s) => [s.id, `${s.full_name} (${s.email})`]),
+  );
+  const byRecentActivity = (a: Complaint, b: Complaint) =>
+    +new Date(b.resolved_at || b.updated_at || b.created_at) - +new Date(a.resolved_at || a.updated_at || a.created_at);
 
   const pending = data?.complaints?.filter((c) => c.status === "pending_approval") || [];
-  const active = data?.complaints?.filter((c) => ["approved", "work_started", "in_progress"].includes(c.status)) || [];
-  const resolved = data?.complaints?.filter((c) => ["resolved", "verified"].includes(c.status)) || [];
+  const active = [...(data?.complaints?.filter((c) => ["approved", "work_started", "in_progress"].includes(c.status)) || [])].sort(byRecentActivity);
+  const resolved = [...(data?.complaints?.filter((c) => ["resolved", "verified"].includes(c.status)) || [])].sort(byRecentActivity);
 
   return (
     <AppShell role="admin">
-      <ComplaintPagination pagination={pagination} />
+      <ComplaintPagination pagination={syncedPagination} />
       <div className="workspace-header">
         <div>
           <h1>Admin Overview</h1>
@@ -265,7 +284,7 @@ export default function AdminDashboard() {
                     key={issue.id} 
                     issue={issue} 
                     staffList={staffData?.staff || []} 
-                    onUpdate={refreshComplaints} 
+                    onUpdate={refreshAll} 
                   />
                 ))}
               </div>
@@ -274,23 +293,23 @@ export default function AdminDashboard() {
             )}
           </section>
 
-          <section>
+          <section className="card">
             <h2 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               Active Tasks ({active.length})
             </h2>
             {active.length > 0 ? (
-              <ComplaintTable items={active} role="admin" />
+              <ComplaintTable items={active} role="admin" staffNames={staffNames} />
             ) : (
               <p className="muted">No active tasks being worked on.</p>
             )}
           </section>
 
-          <section>
+          <section className="card">
             <h2 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               Recently Resolved ({resolved.length})
             </h2>
             {resolved.length > 0 ? (
-              <ComplaintTable items={resolved.slice(0, 10)} role="admin" />
+              <ComplaintTable items={resolved.slice(0, 10)} role="admin" staffNames={staffNames} />
             ) : (
               <p className="muted">No resolved issues yet.</p>
             )}

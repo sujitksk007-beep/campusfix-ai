@@ -4,7 +4,17 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 
-export function ComplaintPhoto({ id, hasPhoto, kind = "evidence" }: { id: string; hasPhoto: boolean; kind?: "evidence" | "resolution" }) {
+export function ComplaintPhoto({
+  id,
+  hasPhoto,
+  kind = "evidence",
+  eager = false,
+}: {
+  id: string;
+  hasPhoto: boolean;
+  kind?: "evidence" | "resolution";
+  eager?: boolean;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [url, setUrl] = useState("");
@@ -27,16 +37,23 @@ export function ComplaintPhoto({ id, hasPhoto, kind = "evidence" }: { id: string
   }, [id, kind]);
 
   useEffect(() => {
-    if (!hasPhoto || !root.current) return;
+    if (!hasPhoto) return;
+    if (eager) {
+      const timer = window.setTimeout(() => {
+        void load();
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    if (!root.current) return;
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         void load();
         observer.disconnect();
       }
-    }, { rootMargin: "120px" });
+    }, { rootMargin: "400px" });
     observer.observe(root.current);
     return () => observer.disconnect();
-  }, [hasPhoto, load]);
+  }, [eager, hasPhoto, load]);
 
   return (
     <div ref={root} className="complaint-photo">
@@ -46,7 +63,7 @@ export function ComplaintPhoto({ id, hasPhoto, kind = "evidence" }: { id: string
           void load();
           dialog.current?.showModal();
         }} aria-label={kind === "resolution" ? "Open resolution photo" : "Open complaint photo"}>
-          <Image src={url} width={160} height={110} sizes="160px" unoptimized alt={kind === "resolution" ? "Staff-uploaded resolution proof" : "Student-uploaded complaint evidence"} onError={() => setError("Photo link expired or unavailable. Refresh photo.")} />
+          <Image src={url} width={160} height={110} sizes="160px" unoptimized loading={eager ? "eager" : undefined} alt={kind === "resolution" ? "Staff-uploaded resolution proof" : "Student-uploaded complaint evidence"} onError={() => setError("Photo link expired or unavailable. Refresh photo.")} />
         </button>}
         {error && <>
           <small role="alert">{error}</small>
@@ -55,7 +72,7 @@ export function ComplaintPhoto({ id, hasPhoto, kind = "evidence" }: { id: string
         <dialog ref={dialog} className="photo-dialog">
           <button type="button" className="button secondary" onClick={() => dialog.current?.close()}>Close photo</button>
           {loading ? <p>Loading photo…</p> : url && !error ? <div style={{ position: "relative", width: "min(85vw, 900px)", height: "78dvh" }}>
-            <Image src={url} alt="Full complaint evidence" fill sizes="85vw" unoptimized style={{ objectFit: "contain" }} onError={() => setError("Photo unavailable. Close and refresh photo.")} />
+            <Image src={url} alt={kind === "resolution" ? "Full resolution photo" : "Full complaint evidence"} fill sizes="85vw" unoptimized style={{ objectFit: "contain" }} onError={() => setError("Photo unavailable. Close and refresh photo.")} />
           </div> : <p role="status">{error || "Open a photo to preview it."}</p>}
         </dialog>
       </>}
