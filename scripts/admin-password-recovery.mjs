@@ -1,5 +1,7 @@
 import readline from "node:readline/promises";
 import process from "node:process";
+import { readFileSync } from "node:fs";
+import { rootCertificates } from "node:tls";
 import pg from "pg";
 import argon2 from "argon2";
 
@@ -43,7 +45,17 @@ const confirm = await askHidden("Confirm new password: ");
 if (password.length < 6 || password.length > 128 || password !== confirm) throw new Error("Passwords do not meet requirements or do not match.");
 
 const passwordHash = await argon2.hash(password, { type: argon2.argon2id, memoryCost: 65536, timeCost: 3, parallelism: 1 });
-const pool = new pg.Pool({ connectionString, max: 1, ssl: isLocal ? false : { rejectUnauthorized: true } });
+url.searchParams.delete("sslmode");
+url.searchParams.delete("sslrootcert");
+const ssl = isLocal
+  ? false
+  : {
+      rejectUnauthorized: true,
+      ca: isSupabaseHost
+        ? [...rootCertificates, readFileSync(new URL("../db/supabase/prod-ca-2021.crt", import.meta.url), "utf8")]
+        : undefined,
+    };
+const pool = new pg.Pool({ connectionString: url.toString(), max: 1, ssl });
 try {
   await pool.query("BEGIN");
   await pool.query("select app.operator_recover_last_admin($1,$2)", [username,passwordHash]);

@@ -1,7 +1,9 @@
 import "server-only";
 import { Pool, type PoolClient } from "pg";
 import { createHmac, randomBytes, scrypt as nodeScrypt, timingSafeEqual } from "node:crypto";
+import { rootCertificates } from "node:tls";
 import { promisify } from "node:util";
+import { SUPABASE_DB_ROOT_CA } from "./supabase-db-ca";
 import type { Profile, Role } from "./types";
 import { HttpError } from "./http";
 
@@ -27,14 +29,23 @@ function getPool() {
   if (!pool) {
     const databaseUrl = new URL(connectionString);
     const localHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+    const isLocal = localHosts.has(databaseUrl.hostname);
+    const isSupabaseHost = databaseUrl.hostname.endsWith(".supabase.co") || databaseUrl.hostname.endsWith(".pooler.supabase.com");
     const serverlessDefault = process.env.VERCEL ? 1 : 10;
     cachedRuntimeRole = resolveRuntimeRole(connectionString);
+    databaseUrl.searchParams.delete("sslmode");
+    databaseUrl.searchParams.delete("sslrootcert");
     pool = new Pool({
-      connectionString,
+      connectionString: databaseUrl.toString(),
       max: Number(process.env.CAMPUSFIX_DB_POOL_MAX || serverlessDefault),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 8_000,
-      ssl: localHosts.has(databaseUrl.hostname) ? false : { rejectUnauthorized: true },
+      ssl: isLocal
+        ? false
+        : {
+            rejectUnauthorized: true,
+            ca: isSupabaseHost ? [...rootCertificates, SUPABASE_DB_ROOT_CA] : undefined,
+          },
       application_name: "campusfix-next",
     });
   }
