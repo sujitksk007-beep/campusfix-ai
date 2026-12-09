@@ -7,13 +7,28 @@ import { HttpError } from "./http";
 
 const scrypt = promisify(nodeScrypt);
 let pool: Pool | undefined;
+let cachedRuntimeRole: string | null | undefined;
+
+function resolveRuntimeRole(connectionString: string): string | null {
+  const explicit = process.env.CAMPUSFIX_DB_ROLE?.trim();
+  if (explicit) {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(explicit)) {
+      throw new Error("Invalid CAMPUSFIX_DB_ROLE identifier.");
+    }
+    return explicit;
+  }
+  const databaseUrl = new URL(connectionString);
+  return databaseUrl.username === "campusfix_app" ? null : "authenticated";
+}
+
 function getPool() {
   const connectionString = process.env.CAMPUSFIX_DATABASE_URL;
-  if (!connectionString) throw new Error("Local CampusFix database is not configured.");
+  if (!connectionString) throw new Error("CampusFix database is not configured.");
   if (!pool) {
     const databaseUrl = new URL(connectionString);
     const localHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
     const serverlessDefault = process.env.VERCEL ? 1 : 10;
+    cachedRuntimeRole = resolveRuntimeRole(connectionString);
     pool = new Pool({
       connectionString,
       max: Number(process.env.CAMPUSFIX_DB_POOL_MAX || serverlessDefault),
@@ -45,6 +60,9 @@ export async function withIdentity<T>(identity: DbIdentity, operation: (client: 
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
+    if (cachedRuntimeRole) {
+      await client.query(`SET LOCAL ROLE ${cachedRuntimeRole}`);
+    }
     await client.query("select app.set_request_context($1,$2,$3,$4)", [identity.id, identity.role, identity.session_version, signature]);
     const result = await operation(client);
     await client.query("COMMIT");
