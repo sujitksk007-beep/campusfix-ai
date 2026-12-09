@@ -76,7 +76,7 @@ export default function PasswordResetRequestsPage() {
   }
 
   return <AppShell role="admin">
-    <div className="workspace-header"><div><span className="eyebrow">ACCOUNT SECURITY</span><h1>Password reset requests</h1>
+    <div className="workspace-header"><div><span className="eyebrow">Account security</span><h1>Password reset requests</h1>
       <p>Confirm identity through an approved campus channel before issuing a code. CampusFix will not send email.</p></div>
       <div className="recovery-page-actions"><button className="button secondary" onClick={() => void refresh()} disabled={loading}>Refresh history</button><Link className="button secondary" href="/admin">Back to Admin dashboard</Link></div></div>
     <section className="issue-card recovery-review-note"><strong>Protect each code</strong><p>Codes are random, single-use, and expire within 15 minutes. Only a hash is stored. The plaintext is shown once in this view and is not saved after you leave or refresh it.</p></section>
@@ -92,7 +92,7 @@ export default function PasswordResetRequestsPage() {
     {error && <p className="auth-form-error" role="alert">{error}</p>}
     {notice && <p className="recovery-success" role="status">{notice}</p>}
     {issued && <section className="recovery-code-card" aria-live="polite">
-      <span className="eyebrow">ONE-TIME CODE FOR {issued.username}</span>
+      <span className="eyebrow">One-time code for {issued.username}</span>
       <code className="recovery-code">{issued.code}</code>
       <p>Expires {dateTime(issued.expiresAt)}. This plaintext code will not be available again after leaving this page.</p>
     </section>}

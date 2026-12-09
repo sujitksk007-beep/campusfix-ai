@@ -27,7 +27,7 @@ function ComplaintCard({ c }: { c: Complaint }) {
   return (
     <div className="card" style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
       {c.image_path && (
-        <div style={{ flexShrink: 0, width: "100px", height: "100px", borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)", border: "1px solid var(--line)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ flexShrink: 0, width: "100px", height: "100px", borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)", display: "flex", alignItems: "center", justifyContent: "center" }}>
           {isDirectImage ? (
             <Image src={c.image_path} alt="Thumbnail" width={100} height={100} unoptimized style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           ) : (

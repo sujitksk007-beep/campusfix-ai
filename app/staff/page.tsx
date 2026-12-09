@@ -176,7 +176,7 @@ function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate:
         <img
           src={preview}
           alt="Staff resolution preview"
-          style={{ maxWidth: "180px", maxHeight: "120px", borderRadius: "8px", objectFit: "cover", border: "1px solid var(--line)" }}
+          style={{ maxWidth: "180px", maxHeight: "120px", borderRadius: "8px", objectFit: "cover" }}
         />
       )}
     </div>

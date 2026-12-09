@@ -214,11 +214,11 @@ function MetricCard({ title, value, tone }: { title: string; value: number; tone
         ? "var(--warn)"
         : tone === "ok"
           ? "var(--ok)"
-          : "var(--brand)";
+          : "var(--text)";
   return (
-    <div className="stat-card" style={{ borderTop: `2px solid ${toneColor}` }}>
+    <div className="stat-card">
       <span>{title}</span>
-      <strong>{value}</strong>
+      <strong style={{ color: toneColor }}>{value}</strong>
     </div>
   );
 }

@@ -90,7 +90,7 @@ export default function ComplaintDetail({role="student"}:{role?:"student"|"staff
           {data.image_url && (
             <section className="card">
               <h2 style={{ marginBottom: "16px" }}>Evidence</h2>
-              <div style={{ position: "relative", width: "100%", height: "min(70vh, 500px)", borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)", border: "1px solid var(--line)" }}>
+              <div style={{ position: "relative", width: "100%", height: "min(70vh, 500px)", borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)" }}>
                 <Image src={data.image_url} alt="Complaint Evidence" fill sizes="(max-width: 768px) 100vw, 900px" unoptimized loading="eager" style={{ objectFit: "contain" }} />
               </div>
             </section>
@@ -105,7 +105,7 @@ export default function ComplaintDetail({role="student"}:{role?:"student"|"staff
           {data.resolution_image_url && (
             <section className="card card-resolved-border">
               <h2 style={{ marginBottom: "16px" }}>Resolution Photo</h2>
-              <div style={{ position: "relative", width: "100%", height: "min(70vh, 500px)", borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)", border: "1px solid var(--line)" }}>
+              <div style={{ position: "relative", width: "100%", height: "min(70vh, 500px)", borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)" }}>
                 <Image src={data.resolution_image_url} alt="Staff Resolution Photo" fill sizes="(max-width: 768px) 100vw, 900px" unoptimized loading="eager" style={{ objectFit: "contain" }} />
               </div>
             </section>

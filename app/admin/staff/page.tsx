@@ -113,7 +113,7 @@ export default function StaffManagement() {
                             <div style={{ fontSize: "12px", display: "flex", gap: "4px", flexWrap: "wrap" }}>
                               {staff.hostel_ids?.length > 0 ? staff.hostel_ids.map(hid => {
                                 const hname = hostelsData?.hostels?.find(h => h.id === hid)?.name || "Hostel";
-                                return <span key={hid} style={{ background: "var(--soft)", border: "1px solid var(--line)", padding: "2px 6px", borderRadius: "6px" }}>{hname}</span>;
+                                return <span key={hid} style={{ background: "var(--soft)", padding: "2px 6px", borderRadius: "6px" }}>{hname}</span>;
                               }) : <span style={{ color: "var(--red)" }}>Unassigned</span>}
                             </div>
                           </td>
@@ -181,7 +181,7 @@ export default function StaffManagement() {
 
               <div>
                 <span className="field-label" style={{ marginBottom: "6px" }}>Hostel Assignments (Select at least one)</span>
-                <div className="stack-sm" style={{ maxHeight: "160px", overflowY: "auto", padding: "10px", border: "1px solid var(--line)", borderRadius: "8px", background: "var(--bg)" }}>
+                <div className="stack-sm" style={{ maxHeight: "160px", overflowY: "auto", padding: "10px", borderRadius: "8px", background: "var(--soft)" }}>
                   {hostelsData?.hostels?.map(hostel => (
                     <label key={hostel.id} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "var(--text)", cursor: "pointer", fontWeight: 400 }}>
                       <input
