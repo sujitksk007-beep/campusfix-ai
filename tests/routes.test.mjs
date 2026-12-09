@@ -149,7 +149,7 @@ test("student cannot force staff/admin fields through complaint PATCH", async ()
     const db = database([{ data: complaint, error: null }]);
     const response = await route({ id: reporterId, role: "student" }, db).PATCH(request(payload), { params: Promise.resolve({ id }) });
     assert.equal(response.status, 403);
-    assert.equal(db.queries.length, 1);
+    assert.equal(db.localQueries.length, 1);
   }
 });
 
@@ -157,7 +157,7 @@ test("cross-origin mutations fail before reading any complaint data", async () =
   const db = database([]);
   const response = await route({ id: reporterId, role: "student" }, db).PATCH(request({ status: "verified" }, "PATCH", { Origin: "https://attacker.invalid" }), { params: Promise.resolve({ id }) });
   assert.equal(response.status, 403);
-  assert.equal(db.queries.length, 0);
+  assert.equal(db.localQueries.length, 0);
 });
 
 test("resolution requires a substantive resolution note and cannot skip In progress", async () => {
@@ -165,7 +165,7 @@ test("resolution requires a substantive resolution note and cannot skip In progr
     const db = database([{ data: current, error: null }]);
     const response = await route({ id: "worker", role: "staff", department: "Civil Maintenance" }, db).PATCH(request({ status: "resolved", resolution_note: "ok" }), { params: Promise.resolve({ id }) });
     assert.equal(response.status, current.status === "in_progress" ? 400 : 409);
-    assert.equal(db.queries.length, 1);
+    assert.equal(db.localQueries.length, 1);
   }
 });
 
@@ -173,7 +173,8 @@ test("lost update returns conflict and checks the database version before saving
   const db = database([{ data: { ...complaint, status: "work_started" }, error: null }, { data: null, error: null }]);
   const response = await route({ id: "worker", role: "staff", department: "Civil Maintenance" }, db).PATCH(request({ status: "in_progress" }), { params: Promise.resolve({ id }) });
   assert.equal(response.status, 409);
-  assert.ok(db.queries[1].some(call => call.method === "eq" && call.args[0] === "updated_at" && call.args[1] === complaint.updated_at));
+  assert.match(db.localQueries[1].statement, /WHERE id = \$1 AND updated_at = \$2::timestamptz/i);
+  assert.equal(db.localQueries[1].values[1], complaint.updated_at);
 });
 
 test("submission retry returns persisted report without inserting duplicate notifications or call jobs", async () => {
@@ -209,10 +210,11 @@ test("admin rerouting clears the previous assignment and stores the review reaso
   const db = database([{ data: { ...complaint, assigned_staff_id: reporterId }, error: null }, { data: { ...complaint, department: "IT Services", assigned_staff_id: null }, error: null }]);
   const response = await route({ id: reporterId, role: "admin" }, db).PATCH(request({ department: "IT Services", note: "Confirmed the problem is the wireless router." }), { params: Promise.resolve({ id }) });
   assert.equal(response.status, 200);
-  const patch = db.queries[1].find((call) => call.method === "update").args[0];
-  assert.equal(patch.assigned_staff_id, null);
-  assert.equal(patch.department, "IT Services");
-  assert.match(patch.priority_reason, /wireless router/);
+  const update = db.localQueries[1];
+  assert.match(update.statement, /UPDATE app\.complaints SET /);
+  assert.ok(update.values.includes(null));
+  assert.ok(update.values.includes("IT Services"));
+  assert.ok(update.values.some(v => typeof v === "string" && /wireless router/.test(v)));
 });
 
 test("staff invitations reject malformed domains using the same email parser as sign-in", async () => {

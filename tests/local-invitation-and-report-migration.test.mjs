@@ -12,7 +12,7 @@ const staffId = "74000000-0000-4000-8000-000000000001";
 
 async function localDatabase() {
   const db = new PGlite({ extensions: { pgcrypto } });
-  for (const file of ["001_campusfix_v2.sql", "003_migrated_workspace_policies.sql", "007_optional_complaint_room.sql", "008_staff_setup_and_student_complaints.sql"]) {
+  for (const file of ["001_campusfix_v2.sql", "003_migrated_workspace_policies.sql", "007_optional_complaint_room.sql", "008_staff_setup_and_student_complaints.sql", "009_complaint_workflow_policies.sql"]) {
     await db.exec(await readFile(new URL(`../db/migrations/${file}`, import.meta.url), "utf8"));
   }
   return db;

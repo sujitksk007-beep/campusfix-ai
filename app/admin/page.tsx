@@ -7,12 +7,15 @@ import { Loading } from "@/components/UI";
 import Link from "next/link";
 import { Plus, Check, X, Copy } from "lucide-react";
 import { useState } from "react";
-import {ComplaintPhoto} from "@/components/ComplaintPhoto";
-import {dateTime} from "@/components/api";
+import { ComplaintPhoto } from "@/components/ComplaintPhoto";
+import { dateTime } from "@/components/api";
+import { DEPARTMENTS } from "@/lib/priority";
 
 type DirectoryStaff = StaffInvite & { id?: string; whatsapp_number?: string };
 function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, staffList: DirectoryStaff[], onUpdate: () => void }) {
   const [selectedStaffId, setSelectedStaffId] = useState("");
+  const [rerouteDept, setRerouteDept] = useState(issue.department);
+  const [rerouteReason, setRerouteReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -36,8 +39,8 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
       setError("Please select a staff member to assign.");
       return;
     }
-    if ((status === "rejected" || status === "duplicate") && !note.trim()) {
-      setError(`Please provide a reason to ${status === "rejected" ? "reject" : "mark as duplicate"}.`);
+    if ((status === "rejected" || status === "duplicate") && note.trim().length < 5) {
+      setError(`Please provide a reason (at least 5 characters) to ${status === "rejected" ? "reject" : "mark as duplicate"}.`);
       return;
     }
     setIsSubmitting(true);
@@ -59,6 +62,33 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
       onUpdate();
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to update issue.`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleReroute = async () => {
+    if (!rerouteDept || rerouteDept === issue.department) {
+      setError("Choose a different department to reroute this complaint.");
+      return;
+    }
+    if (rerouteReason.trim().length < 10) {
+      setError("Enter a routing reason of at least 10 characters.");
+      return;
+    }
+    setIsSubmitting(true);
+    setError("");
+    try {
+      await api(`/api/complaints/${issue.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ department: rerouteDept, note: rerouteReason.trim() }),
+      });
+      setSelectedStaffId("");
+      setRerouteReason("");
+      onUpdate();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reroute complaint.");
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -106,7 +136,39 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
               </option>
             ))}
           </select>
+          {eligibleStaff.length === 0 && (
+            <p style={{ color: 'var(--muted)', fontSize: '0.82rem', marginTop: '0.4rem' }}>
+              No active staff in {issue.department} mapped to this hostel. Add staff under Manage Staff or reroute the department below.
+            </p>
+          )}
         </div>
+
+        <details style={{ fontSize: '0.85rem' }}>
+          <summary style={{ cursor: 'pointer', color: 'var(--muted)', fontWeight: 500 }}>Reroute department</summary>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.6rem' }}>
+            <select
+              value={rerouteDept}
+              onChange={(e) => setRerouteDept(e.target.value)}
+              disabled={isSubmitting}
+              style={{ padding: '0.55rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)' }}
+            >
+              {DEPARTMENTS.map((dept) => (
+                <option key={dept} value={dept}>{dept}</option>
+              ))}
+            </select>
+            <input
+              type="text"
+              placeholder="Routing reason (at least 10 characters)..."
+              value={rerouteReason}
+              onChange={(e) => setRerouteReason(e.target.value)}
+              disabled={isSubmitting}
+              style={{ flex: 1, padding: '0.55rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', minWidth: '200px' }}
+            />
+            <button type="button" onClick={handleReroute} disabled={isSubmitting} className="button secondary">
+              Reroute
+            </button>
+          </div>
+        </details>
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <input 
