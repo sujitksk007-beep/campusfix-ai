@@ -1,10 +1,12 @@
 "use client";
 import { ComplaintPagination, useComplaintsPage } from "@/components/ComplaintPagination";
-import { api, type Complaint } from "@/components/api";
+import { api, dateTime, type Complaint } from "@/components/api";
 import { AppShell } from "@/components/AppShell";
+import { StatusBadge } from "@/components/StatusBadge";
 import { Loading, ErrorMessage } from "@/components/UI";
+import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { Play, Clock, CheckCircle2 } from "lucide-react";
+import { Play, Clock, CheckCircle2, ArrowUpRight } from "lucide-react";
 
 type Lang = "en" | "hi";
 
@@ -20,12 +22,15 @@ const DICT = {
   "Provide Update": { en: "Provide Progress Update & ETA:", hi: "प्रगति अपडेट और अनुमानित समय दें:" },
   "What are you doing": { en: "What are you doing? (e.g. Buying parts...)", hi: "आप क्या कर रहे हैं? (उदा. पुर्जे खरीद रहे हैं...)" },
   "Update Progress": { en: "Update Progress", hi: "प्रगति अपडेट करें" },
-  "Final Note": { en: "Final Resolution Note:", hi: "अंतिम समाधान नोट:" },
+  "Final Note": { en: "Final Resolution Note (at least 10 characters):", hi: "अंतिम समाधान नोट (कम से कम 10 अक्षर):" },
   "eg replaced": { en: "e.g. Replaced the faulty pipe and verified no leaks.", hi: "उदा. खराब पाइप बदल दिया गया और कोई रिसाव नहीं।" },
   "Mark Completed": { en: "Mark Completed", hi: "पूरा हुआ मार्क करें" },
   "Resolving": { en: "Resolving...", hi: "समाधान किया जा रहा है..." },
   "Error ETA": { en: "Please provide an ETA or a progress note.", hi: "कृपया एक अनुमानित समय या प्रगति नोट दें।" },
-  "Error Note": { en: "Please provide a resolution note for public record.", hi: "कृपया सार्वजनिक रिकॉर्ड के लिए एक समाधान नोट दें।" },
+  "Error Note": { en: "Please provide a resolution note of at least 10 characters.", hi: "कृपया कम से कम 10 अक्षरों का समाधान नोट दें।" },
+  "Resolved Tasks": { en: "Resolved", hi: "समाधान हो चुका" },
+  "No resolved tasks": { en: "No resolved tasks yet.", hi: "अभी तक कोई समाधान किया गया कार्य नहीं है।" },
+  "View details": { en: "View details", hi: "विवरण देखें" },
 };
 
 const PRIORITIES: Record<string, { en: string, hi: string }> = {
@@ -35,7 +40,7 @@ const PRIORITIES: Record<string, { en: string, hi: string }> = {
   low: { en: "LOW", hi: "कम" }
 };
 
-function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate: () => void, lang: Lang }) {
+function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate: () => Promise<unknown> | void, lang: Lang }) {
   const [eta, setEta] = useState("");
   const [resolutionNote, setResolutionNote] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -49,9 +54,14 @@ function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate:
         method: "PATCH",
         body: JSON.stringify({ status: newStatus, ...payload })
       });
-      onUpdate();
+      if (newStatus === "in_progress" || newStatus === "resolved") {
+        setEta("");
+        setResolutionNote("");
+      }
+      await onUpdate();
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to update status to ${newStatus}.`);
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -59,19 +69,19 @@ function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate:
   const handleStartWork = () => handleStatusChange("work_started");
 
   const handleSetProgress = () => {
-    if (!eta && !resolutionNote) {
+    if (!eta && !resolutionNote.trim()) {
       setError(DICT["Error ETA"][lang]);
       return;
     }
-    handleStatusChange("in_progress", { eta, note: resolutionNote });
+    handleStatusChange("in_progress", { eta, note: resolutionNote.trim() });
   };
 
   const handleResolve = () => {
-    if (!resolutionNote) {
+    if (resolutionNote.trim().length < 10) {
       setError(DICT["Error Note"][lang]);
       return;
     }
-    handleStatusChange("resolved", { resolution_note: resolutionNote });
+    handleStatusChange("resolved", { resolution_note: resolutionNote.trim() });
   };
 
   return (
@@ -177,6 +187,7 @@ export default function StaffDashboard() {
 
   const newlyAssigned = data?.complaints?.filter((c) => c.status === "approved") || [];
   const inProgressTasks = data?.complaints?.filter((c) => ["work_started", "in_progress"].includes(c.status)) || [];
+  const resolvedTasks = data?.complaints?.filter((c) => ["resolved", "verified"].includes(c.status)) || [];
 
   return (
     <AppShell role="staff">
@@ -234,6 +245,43 @@ export default function StaffDashboard() {
               ) : (
                 inProgressTasks.map((issue) => (
                   <StaffIssueCard key={issue.id} issue={issue} onUpdate={refresh} lang={mounted ? lang : "en"} />
+                ))
+              )}
+            </div>
+          </section>
+
+          <section>
+            <h2 style={{ marginBottom: '1.5rem', fontSize: '1.25rem', color: 'var(--text)', borderBottom: '2px solid #16a34a', paddingBottom: '0.5rem', display: 'inline-block' }}>
+              {(mounted ? DICT["Resolved Tasks"][lang] : DICT["Resolved Tasks"]["en"])} ({resolvedTasks.length})
+            </h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {resolvedTasks.length === 0 ? (
+                <p className="muted">{mounted ? DICT["No resolved tasks"][lang] : DICT["No resolved tasks"]["en"]}</p>
+              ) : (
+                resolvedTasks.map((issue) => (
+                  <div key={issue.id} style={{ padding: '1.5rem', backgroundColor: 'var(--card)', borderRadius: '12px', border: '1px solid var(--line)', borderLeft: '4px solid #16a34a', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+                      <div>
+                        <small className="muted">{issue.public_id} · {dateTime(issue.resolved_at || issue.updated_at)}</small>
+                        <h3 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text)', margin: '0.25rem 0' }}>{issue.title}</h3>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', color: 'var(--muted)', fontSize: '0.85rem' }}>
+                          <span>📍 {issue.location || (issue.room_number ? `Room ${issue.room_number}` : "Not specified")}</span>
+                          <span>🏷️ {issue.category}</span>
+                        </div>
+                      </div>
+                      <StatusBadge value={issue.status} />
+                    </div>
+                    {issue.resolution_note && (
+                      <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text)', background: 'var(--soft)', padding: '0.75rem', borderRadius: '6px' }}>
+                        {issue.resolution_note}
+                      </p>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <Link href={`/staff/complaints/${issue.id}`} className="button secondary small-button" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                        {mounted ? DICT["View details"][lang] : DICT["View details"]["en"]} <ArrowUpRight size={15} />
+                      </Link>
+                    </div>
+                  </div>
                 ))
               )}
             </div>
