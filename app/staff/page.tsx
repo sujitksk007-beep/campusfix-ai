@@ -1,12 +1,14 @@
 "use client";
 import { ComplaintPagination, useComplaintsPage } from "@/components/ComplaintPagination";
+import { ComplaintPhoto } from "@/components/ComplaintPhoto";
 import { api, dateTime, type Complaint } from "@/components/api";
 import { AppShell } from "@/components/AppShell";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Loading, ErrorMessage } from "@/components/UI";
+import { compressPhoto } from "@/lib/compress-photo";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
-import { Play, Clock, CheckCircle2, ArrowUpRight } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Play, Clock, CheckCircle2, ArrowUpRight, Upload } from "lucide-react";
 
 type Lang = "en" | "hi";
 
@@ -31,6 +33,10 @@ const DICT = {
   "Resolved Tasks": { en: "Resolved", hi: "समाधान हो चुका" },
   "No resolved tasks": { en: "No resolved tasks yet.", hi: "अभी तक कोई समाधान किया गया कार्य नहीं है।" },
   "View details": { en: "View details", hi: "विवरण देखें" },
+  "Resolution Photo Label": { en: "Work / Resolution Photo (optional):", hi: "कार्य / समाधान फोटो (वैकल्पिक):" },
+  "Choose photo": { en: "Choose photo", hi: "फोटो चुनें" },
+  "Remove photo": { en: "Remove photo", hi: "फोटो हटाएं" },
+  "Uploading photo": { en: "Uploading photo...", hi: "फोटो अपलोड हो रहा है..." },
 };
 
 const PRIORITIES: Record<string, { en: string, hi: string }> = {
@@ -43,20 +49,78 @@ const PRIORITIES: Record<string, { en: string, hi: string }> = {
 function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate: () => Promise<unknown> | void, lang: Lang }) {
   const [eta, setEta] = useState("");
   const [resolutionNote, setResolutionNote] = useState("");
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [preview, setPreview] = useState("");
+  const [processingPhoto, setProcessingPhoto] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const uploadedPhotoPath = useRef<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const removePhoto = () => {
+    uploadedPhotoPath.current = null;
+    setPhoto(null);
+    setPreview("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const choosePhoto = async (file?: File) => {
+    removePhoto();
+    if (!file) return;
+    setProcessingPhoto(true);
+    try {
+      const compressed = await compressPhoto(file);
+      setPhoto(compressed);
+      setPreview(URL.createObjectURL(compressed));
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Photo processing failed.");
+    } finally {
+      setProcessingPhoto(false);
+    }
+  };
+
+  const uploadStaffPhotoIfSelected = async (): Promise<string | undefined> => {
+    if (!photo) return undefined;
+    if (uploadedPhotoPath.current) return uploadedPhotoPath.current;
+    setUploadingPhoto(true);
+    try {
+      const form = new FormData();
+      form.set("file", photo);
+      const response = await fetch("/api/staff/uploads", { method: "POST", body: form, credentials: "include" });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.path) {
+        throw new Error(data?.error || "Photo upload failed.");
+      }
+      uploadedPhotoPath.current = data.path;
+      return data.path;
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const handleStatusChange = async (newStatus: string, payload: Record<string, unknown> = {}) => {
     setIsSubmitting(true);
     setError("");
     try {
+      const photoPath = newStatus === "in_progress" || newStatus === "resolved"
+        ? await uploadStaffPhotoIfSelected()
+        : undefined;
       await api(`/api/complaints/${issue.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: newStatus, ...payload })
+        body: JSON.stringify({
+          status: newStatus,
+          ...payload,
+          ...(photoPath ? { resolution_image_path: photoPath } : {}),
+        })
       });
       if (newStatus === "in_progress" || newStatus === "resolved") {
         setEta("");
         setResolutionNote("");
+        removePhoto();
       }
       await onUpdate();
     } catch (err) {
@@ -84,8 +148,37 @@ function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate:
     handleStatusChange("resolved", { resolution_note: resolutionNote.trim() });
   };
 
+  const photoPicker = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text)' }}>{DICT["Resolution Photo Label"][lang]}</label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <label className="button secondary small-button" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+          <Upload size={14} /> {DICT["Choose photo"][lang]}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            disabled={isSubmitting || processingPhoto}
+            style={{ display: 'none' }}
+            onChange={(e) => void choosePhoto(e.target.files?.[0])}
+          />
+        </label>
+        {photo && (
+          <button type="button" onClick={removePhoto} disabled={isSubmitting} className="button secondary small-button">
+            {DICT["Remove photo"][lang]}
+          </button>
+        )}
+      </div>
+      {preview && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={preview} alt="Staff resolution preview" style={{ maxWidth: '180px', maxHeight: '120px', borderRadius: '6px', objectFit: 'cover', border: '1px solid var(--line)' }} />
+      )}
+    </div>
+  );
+
   return (
     <div style={{ padding: '1.5rem', backgroundColor: 'var(--card)', borderRadius: '12px', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <ComplaintPhoto id={issue.id} hasPhoto={!!issue.image_path} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
           <h3 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text)', marginBottom: '0.25rem' }}>{issue.title}</h3>
@@ -129,13 +222,14 @@ function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate:
               placeholder={DICT["What are you doing"][lang]}
               style={{ padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', width: '100%', minHeight: '60px' }}
             />
+            {photoPicker}
             <button 
               onClick={handleSetProgress} 
-              disabled={isSubmitting} 
+              disabled={isSubmitting || processingPhoto} 
               className="button primary" 
               style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', justifyContent: 'center', backgroundColor: '#f59e0b', padding: '0.75rem' }}
             >
-              <Clock size={18} /> {isSubmitting ? DICT["Updating"][lang] : DICT["Update Progress"][lang]}
+              <Clock size={18} /> {uploadingPhoto ? DICT["Uploading photo"][lang] : isSubmitting ? DICT["Updating"][lang] : DICT["Update Progress"][lang]}
             </button>
           </div>
         )}
@@ -149,13 +243,14 @@ function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate:
               placeholder={DICT["eg replaced"][lang]}
               style={{ padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', width: '100%', minHeight: '80px' }}
             />
+            {photoPicker}
             <button 
               onClick={handleResolve} 
-              disabled={isSubmitting} 
+              disabled={isSubmitting || processingPhoto} 
               className="button primary" 
               style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', justifyContent: 'center', backgroundColor: '#16a34a', padding: '0.75rem' }}
             >
-              <CheckCircle2 size={18} /> {isSubmitting ? DICT["Resolving"][lang] : DICT["Mark Completed"][lang]}
+              <CheckCircle2 size={18} /> {uploadingPhoto ? DICT["Uploading photo"][lang] : isSubmitting ? DICT["Resolving"][lang] : DICT["Mark Completed"][lang]}
             </button>
           </div>
         )}
@@ -276,6 +371,7 @@ export default function StaffDashboard() {
                         {issue.resolution_note}
                       </p>
                     )}
+                    <ComplaintPhoto id={issue.id} hasPhoto={!!issue.resolution_image_path} kind="resolution" />
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       <Link href={`/staff/complaints/${issue.id}`} className="button secondary small-button" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                         {mounted ? DICT["View details"][lang] : DICT["View details"]["en"]} <ArrowUpRight size={15} />

@@ -22,7 +22,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof
 export default function ComplaintDetail({role="student"}:{role?:"student"|"staff"|"admin"}) {
   const params = useParams();
   const id = params.id as string;
-  const { data, loading, error, refresh } = useApi<{ complaint: Complaint; updates: ComplaintUpdate[]; image_url: string | null }>(`/api/complaints/${id}`);
+  const { data, loading, error, refresh } = useApi<{ complaint: Complaint; updates: ComplaintUpdate[]; image_url: string | null; resolution_image_url?: string | null }>(`/api/complaints/${id}`);
   const [note, setNote] = useState("");
   const [actionError, setActionError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -98,6 +98,14 @@ export default function ComplaintDetail({role="student"}:{role?:"student"|"staff
             <section className="card" style={{ borderLeft: "4px solid #16a34a" }}>
               <h2 style={{ fontSize: "1.2rem", marginBottom: "1rem", fontFamily: "Inter, sans-serif", fontWeight: 600 }}>Resolution Notes</h2>
               <p style={{ margin: 0, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{c.resolution_note}</p>
+            </section>
+          )}
+          {data.resolution_image_url && (
+            <section className="card" style={{ borderLeft: "4px solid #16a34a" }}>
+              <h2 style={{ fontSize: "1.2rem", marginBottom: "1.5rem", fontFamily: "Inter, sans-serif", fontWeight: 600 }}>Resolution Photo</h2>
+              <div style={{ position: "relative", width: "100%", height: "min(70vh, 500px)", borderRadius: "8px", overflow: "hidden", backgroundColor: "var(--soft)" }}>
+                <Image src={data.resolution_image_url} alt="Staff Resolution Photo" fill sizes="(max-width: 768px) 100vw, 900px" unoptimized style={{ objectFit: "contain" }} />
+              </div>
             </section>
           )}
           {c.status === "resolved" && role!=="staff" && (

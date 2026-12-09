@@ -81,6 +81,7 @@ export async function GET(_req: Request, context: Context) {
         updates: result?.updates ?? [],
         call_jobs: result?.calls ?? [],
         image_url: complaint.image_path ? `/api/complaints/${id}/photo/file` : null,
+        resolution_image_url: complaint.resolution_image_path ? `/api/complaints/${id}/photo/file?kind=resolution` : null,
       },
       { headers: { "Cache-Control": "private, no-store" } },
     );
@@ -131,6 +132,22 @@ export async function PATCH(req: Request, context: Context) {
           }
           if (body.note) patch.resolution_note = textField(body.note, "Progress note", 5, 2000);
         }
+      }
+
+      let resolutionImagePath: string | null = null;
+      if (body.resolution_image_path !== undefined && body.resolution_image_path !== null && body.resolution_image_path !== "") {
+        if (profile.role !== "staff" && profile.role !== "admin") {
+          throw new HttpError(403, "Only staff or administrators can attach resolution photos.");
+        }
+        resolutionImagePath = textField(body.resolution_image_path, "Resolution photo path", 1, 240);
+        const photo = await client.query(
+          "SELECT id FROM app.complaint_attachments WHERE owner_id=$1 AND storage_path=$2 AND state='uploaded' AND complaint_id IS NULL",
+          [profile.id, resolutionImagePath],
+        );
+        if (!photo.rowCount) {
+          throw new HttpError(400, "Upload the resolution photo again before submitting.");
+        }
+        patch.resolution_image_path = resolutionImagePath;
       }
 
       if (body.priority !== undefined || body.assigned_staff_id !== undefined || body.department !== undefined) {
@@ -219,6 +236,13 @@ export async function PATCH(req: Request, context: Context) {
       const saved = updateResult.rows[0] ?? null;
       if (!saved) {
         throw new HttpError(409, "Someone updated this complaint. Refresh before saving again.");
+      }
+
+      if (resolutionImagePath) {
+        await client.query(
+          "UPDATE app.complaint_attachments SET complaint_id=$3 WHERE owner_id=$1 AND storage_path=$2 AND complaint_id IS NULL",
+          [profile.id, resolutionImagePath, saved.id],
+        );
       }
 
       const timelineNote = buildUpdateNote(complaint, saved, body.note ?? body.resolution_note);

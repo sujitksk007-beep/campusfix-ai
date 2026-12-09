@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 
-export function ComplaintPhoto({ id, hasPhoto }: { id: string; hasPhoto: boolean }) {
+export function ComplaintPhoto({ id, hasPhoto, kind = "evidence" }: { id: string; hasPhoto: boolean; kind?: "evidence" | "resolution" }) {
   const root = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [url, setUrl] = useState("");
@@ -15,7 +15,8 @@ export function ComplaintPhoto({ id, hasPhoto }: { id: string; hasPhoto: boolean
     setLoading(true);
     setError("");
     try {
-      const result = await api<{ image_url: string | null }>(`/api/complaints/${id}/photo`);
+      const suffix = kind === "resolution" ? "?kind=resolution" : "";
+      const result = await api<{ image_url: string | null }>(`/api/complaints/${id}/photo${suffix}`);
       if (!result.image_url) throw new Error("Photo is no longer available.");
       setUrl(result.image_url);
     } catch (failure) {
@@ -23,7 +24,7 @@ export function ComplaintPhoto({ id, hasPhoto }: { id: string; hasPhoto: boolean
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, kind]);
 
   useEffect(() => {
     if (!hasPhoto || !root.current) return;
@@ -39,13 +40,13 @@ export function ComplaintPhoto({ id, hasPhoto }: { id: string; hasPhoto: boolean
 
   return (
     <div ref={root} className="complaint-photo">
-      {!hasPhoto ? <small>No Photo Attached</small> : <>
+      {!hasPhoto ? <small>{kind === "resolution" ? "No Resolution Photo" : "No Photo Attached"}</small> : <>
         {loading && <small role="status">Loading photo…</small>}
         {url && !error && <button type="button" className="photo-thumbnail" onClick={() => {
           void load();
           dialog.current?.showModal();
-        }} aria-label="Open complaint photo">
-          <Image src={url} width={160} height={110} sizes="160px" unoptimized alt="Student-uploaded complaint evidence" onError={() => setError("Photo link expired or unavailable. Refresh photo.")} />
+        }} aria-label={kind === "resolution" ? "Open resolution photo" : "Open complaint photo"}>
+          <Image src={url} width={160} height={110} sizes="160px" unoptimized alt={kind === "resolution" ? "Staff-uploaded resolution proof" : "Student-uploaded complaint evidence"} onError={() => setError("Photo link expired or unavailable. Refresh photo.")} />
         </button>}
         {error && <>
           <small role="alert">{error}</small>

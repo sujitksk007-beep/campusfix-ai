@@ -39,6 +39,7 @@ export type Complaint = {
   stacked_count: number;
   summary: string | null;
   image_path: string | null;
+  resolution_image_path?: string | null;
   resolution_note: string | null;
   last_actor_id: string | null;
   created_at: string;

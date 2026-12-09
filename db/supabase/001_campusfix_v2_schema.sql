@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS app.complaints (
   assigned_staff_id uuid REFERENCES app.profiles(id),
   summary text,
   image_path text,
+  resolution_image_path text,
   resolution_note text,
   last_actor_id uuid REFERENCES app.profiles(id),
   created_at timestamptz NOT NULL,
@@ -921,6 +922,43 @@ CREATE POLICY complaint_attachment_student_attach
     ))
   );
 
+DROP POLICY IF EXISTS complaint_attachment_staff_insert ON app.complaint_attachments;
+CREATE POLICY complaint_attachment_staff_insert
+  ON app.complaint_attachments
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    private.current_role() = 'staff'
+    AND owner_id = private.current_user_id()
+    AND complaint_id IS NULL
+    AND state = 'uploaded'
+    AND byte_size BETWEEN 1 AND 512000
+    AND storage_path LIKE owner_id::text || '/%'
+  );
+
+DROP POLICY IF EXISTS complaint_attachment_staff_attach ON app.complaint_attachments;
+CREATE POLICY complaint_attachment_staff_attach
+  ON app.complaint_attachments
+  FOR UPDATE TO authenticated
+  USING (private.current_role() = 'staff' AND owner_id = private.current_user_id() AND complaint_id IS NULL)
+  WITH CHECK (
+    private.current_role() = 'staff'
+    AND owner_id = private.current_user_id()
+    AND state = 'uploaded'
+    AND storage_path LIKE owner_id::text || '/%'
+    AND (complaint_id IS NULL OR EXISTS (
+      SELECT 1 FROM app.complaints c
+      WHERE c.id = complaint_id
+        AND app.staff_matches_department(owner_id, c.department)
+        AND (
+          c.hostel_id IS NULL
+          OR EXISTS (
+            SELECT 1 FROM app.staff_hostels sh
+            WHERE sh.profile_id = owner_id AND sh.hostel_id = c.hostel_id
+          )
+        )
+    ))
+  );
+
 -- Schema, table, and column privileges for `authenticated` (and deny `anon` / `PUBLIC`)
 REVOKE ALL ON SCHEMA app, private FROM PUBLIC, anon;
 GRANT USAGE ON SCHEMA app, private TO authenticated;
@@ -969,6 +1007,7 @@ BEGIN
     OR NEW.department IS DISTINCT FROM OLD.department
     OR NEW.priority IS DISTINCT FROM OLD.priority
     OR NEW.priority_reason IS DISTINCT FROM OLD.priority_reason
+    OR NEW.image_path IS DISTINCT FROM OLD.image_path
     OR NEW.assigned_staff_id IS DISTINCT FROM OLD.assigned_staff_id
     OR NEW.last_actor_id IS DISTINCT FROM v_uid
   THEN
@@ -986,6 +1025,9 @@ BEGIN
   END IF;
 
   IF v_role = 'student' THEN
+    IF NEW.resolution_image_path IS DISTINCT FROM OLD.resolution_image_path THEN
+      RAISE EXCEPTION 'Only staff or administrators can attach resolution photos.' USING ERRCODE = '42501';
+    END IF;
     IF OLD.reporter_id = v_uid AND OLD.status = 'resolved' AND NEW.status IN ('verified', 'pending_approval') THEN
       RETURN NEW;
     END IF;

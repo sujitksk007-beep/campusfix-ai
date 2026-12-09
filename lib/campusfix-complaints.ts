@@ -54,7 +54,7 @@ export async function listCampusComplaints(identity: DbIdentity, profile: Profil
 
   values.push(limit + 1);
   const rows = await withIdentity(identity, async client => (await client.query(
-    `SELECT id,public_id,request_id,reporter_id,title,description,hostel_id,floor_id,room_id,room_number,location,category,department,priority,priority_reason,status,assigned_staff_id,summary,image_path,resolution_note,last_actor_id,created_at,updated_at,resolved_at,eta,stacked_count FROM app.complaints WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC,id DESC LIMIT $${values.length}`,
+    `SELECT id,public_id,request_id,reporter_id,title,description,hostel_id,floor_id,room_id,room_number,location,category,department,priority,priority_reason,status,assigned_staff_id,summary,image_path,resolution_image_path,resolution_note,last_actor_id,created_at,updated_at,resolved_at,eta,stacked_count FROM app.complaints WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC,id DESC LIMIT $${values.length}`,
     values,
   )).rows);
   const complaints = rows.slice(0, limit);
