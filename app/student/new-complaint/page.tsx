@@ -100,53 +100,61 @@ export default function NewComplaint() {
           <h1>Report an Issue</h1>
           <p>Describe the problem and we will route it to the right team.</p>
         </div>
-        <Link href="/student" className="button secondary"><ArrowLeft size={16} /> Back</Link>
+        <Link href="/student" className="button secondary"><ArrowLeft size={16} strokeWidth={1.5} /> Back</Link>
       </div>
 
-      {error && <div style={{ color: "#E50914", background: "#E5091410", border: "1px solid #E50914", borderRadius: "8px", padding: "0.75rem 1rem", marginBottom: "1.5rem" }}>{error}</div>}
+      {error && <div className="notice error-notice" role="alert">{error}</div>}
 
-      <p role="note">For fire, sparks, exposed wiring or immediate danger, move away and contact campus emergency or maintenance personnel directly. CampusFix is not an emergency response service.</p>
-      <form data-submission-active={submitting || processing} data-unsaved={Boolean(form.title || form.description || photo)} onSubmit={handleSubmit} style={{ maxWidth: "640px", display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-        <div>
-          <label style={{ display: "block", fontWeight: 600, marginBottom: "0.5rem" }}>Issue Title *</label>
-          <input required value={form.title} onChange={e => set("title", e.target.value)} placeholder="e.g. Water leaking in bathroom" style={{ width: "100%", padding: "0.65rem 0.75rem", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)" }} />
-        </div>
+      <p className="notice" role="note">For fire, sparks, exposed wiring or immediate danger, move away and contact campus emergency or maintenance personnel directly. CampusFix is not an emergency response service.</p>
+      <form
+        data-submission-active={submitting || processing}
+        data-unsaved={Boolean(form.title || form.description || photo)}
+        onSubmit={handleSubmit}
+        className="card form-stack"
+        style={{ maxWidth: "680px" }}
+      >
+        <label>
+          Issue Title
+          <input required value={form.title} onChange={e => set("title", e.target.value)} placeholder="e.g. Water leaking in bathroom" />
+        </label>
 
-        <div>
-          <label style={{ display: "block", fontWeight: 600, marginBottom: "0.5rem" }}>Description *</label>
-          <textarea required value={form.description} onChange={e => set("description", e.target.value)} placeholder="Describe the issue in detail - what is happening, since when, how severe..." style={{ width: "100%", padding: "0.65rem 0.75rem", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)", minHeight: "100px", resize: "vertical" }} />
-        </div>
+        <label>
+          Description
+          <textarea required value={form.description} onChange={e => set("description", e.target.value)} placeholder="Describe the issue in detail — what is happening, since when, how severe" />
+        </label>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
-          <div>
-            <label style={{ display: "block", fontWeight: 600, marginBottom: "0.5rem" }}>Category *</label>
-            <select value={form.category} onChange={e => set("category", e.target.value)} style={{ width: "100%", padding: "0.65rem 0.75rem", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)" }}>
+        <div className="two-col">
+          <label>
+            Category
+            <select value={form.category} onChange={e => set("category", e.target.value)}>
               {CATEGORIES.map(c => <option key={c}>{c}</option>)}
             </select>
-          </div>
-          <div>
-            <label style={{ display: "block", fontWeight: 600, marginBottom: "0.5rem" }}>Building *</label>
-            <select required value={form.building} onChange={e => set("building", e.target.value)} style={{ width: "100%", padding: "0.65rem 0.75rem", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)" }}>
+          </label>
+          <label>
+            Building
+            <select required value={form.building} onChange={e => set("building", e.target.value)}>
               <option value="" disabled>Select hostel</option>
               {hostels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
             </select>
-          </div>
+          </label>
         </div>
 
         {form.building&&<LocationChoices key={form.building} hostel={form.building} floor={form.floor_id} roomNumber={form.room_number} onFloor={id=>set("floor_id",id)} onRoom={id=>set("room_id",id)} onRoomNumber={value=>set("room_number",value)}/>}
-        <div>
-          <label htmlFor="complaint-photo" style={{ display: "block", fontWeight: 600, marginBottom: "0.5rem" }}><Upload size={16} /> Photo evidence (optional)</label>
+        <div className="stack-sm">
+          <label htmlFor="complaint-photo" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <Upload size={16} strokeWidth={1.5} /> Photo evidence (optional)
+          </label>
           <input id="complaint-photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled={submitting || processing} onChange={event=>void choosePhoto(event.target.files?.[0])} />
           <label htmlFor="camera-photo">Take a photo</label>
           <input id="camera-photo" type="file" accept="image/*" capture="environment" disabled={submitting || processing} onChange={event=>void choosePhoto(event.target.files?.[0])} />
           {processing && <p role="status">Compressing photo…</p>}
           {uploadProgress!==null&&<p role="status">Uploading photo: {uploadProgress}%{uploadProgress===100?" — checking storage…":""}</p>}
-          {photo && preview && <><div style={{position:"relative",width:"100%",height:320,borderRadius:12,overflow:"hidden"}}><Image src={preview} alt="Compressed evidence preview — check details are readable" fill sizes="(max-width: 768px) 100vw, 640px" unoptimized style={{objectFit:"contain"}} /></div><p>{Math.round(photo.size/1000)} KB. Confirm important details are readable.</p><button type="button" className="button secondary" onClick={removePhoto}>Remove photo / submit text only</button></>}
-          <p style={{color:"var(--muted)"}}>One private photo, compressed to at most 1280 pixels and 512 KB. Photos are deleted after verified closure. If uploads are unavailable, remove the photo to submit text only.</p>
+          {photo && preview && <><div style={{position:"relative",width:"100%",height:320,borderRadius:8,overflow:"hidden",border:"1px solid var(--line)"}}><Image src={preview} alt="Compressed evidence preview — check details are readable" fill sizes="(max-width: 768px) 100vw, 640px" unoptimized style={{objectFit:"contain"}} /></div><p>{Math.round(photo.size/1000)} KB. Confirm important details are readable.</p><button type="button" className="button secondary" onClick={removePhoto}>Remove photo / submit text only</button></>}
+          <small className="field-help">One private photo, compressed to at most 1280 pixels and 512 KB. Photos are deleted after verified closure. If uploads are unavailable, remove the photo to submit text only.</small>
         </div>
-        <button type="submit" disabled={submitting || hostelsLoading || processing} className="button primary" style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          {submitting ? <Loader2 size={16} className="spin" /> : <Send size={16} />} 
-          {submitting ? "Submitting..." : "Submit Report"}
+        <button type="submit" disabled={submitting || hostelsLoading || processing} className="button primary" style={{ justifySelf: "start" }}>
+          {submitting ? <Loader2 size={16} strokeWidth={1.5} className="spin" /> : <Send size={16} strokeWidth={1.5} />}
+          {submitting ? "Submitting…" : "Submit Report"}
         </button>
       </form>
     </AppShell>

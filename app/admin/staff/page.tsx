@@ -1,7 +1,7 @@
 "use client";
 import { AppShell } from "@/components/AppShell";
 import { useApi, api, type StaffInvite, type Hostel } from "@/components/api";
-import { Loading } from "@/components/UI";
+import { ErrorMessage, Loading } from "@/components/UI";
 import { STAFF_DEPARTMENTS } from "@/lib/priority";
 import { useState } from "react";
 import { Phone, UserPlus, Trash2 } from "lucide-react";
@@ -77,114 +77,118 @@ export default function StaffManagement() {
         <div>
           <h1>Staff Directory</h1>
           <p>Assign and manage campus staff by their email, department, and hostel locations.</p>
-          <a href="/admin/activation">Reissue invitation or recover staff access</a>
+          <a href="/admin/activation" className="text-button">Reissue invitation or recover staff access</a>
         </div>
       </div>
 
       <div className="admin-grid">
         <section>
-          <div style={{ background: 'var(--card)', borderRadius: '12px', border: '1px solid var(--line)', overflowX: 'auto' }}>
-            {loading ? <Loading /> : error ? <div style={{ color: '#E50914', padding: '2rem' }}>{error}</div> : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                <thead style={{ background: 'var(--soft)', borderBottom: '1px solid var(--line)' }}>
-                  <tr>
-                    <th style={{ padding: '1rem', fontWeight: 600, color: 'var(--muted)', fontSize: '0.85rem' }}>Name & Email</th>
-                    <th style={{ padding: '1rem', fontWeight: 600, color: 'var(--muted)', fontSize: '0.85rem' }}>Department & Hostels</th>
-                    <th style={{ padding: '1rem', fontWeight: 600, color: 'var(--muted)', fontSize: '0.85rem' }}>Phone</th>
-                    <th style={{ padding: '1rem', fontWeight: 600, color: 'var(--muted)', fontSize: '0.85rem' }}>Status</th>
-                    <th style={{ padding: '1rem', fontWeight: 600, color: 'var(--muted)', fontSize: '0.85rem' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {staffData?.staff?.length === 0 ? (
+          <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+            {loading ? <Loading /> : error ? <div style={{ padding: "24px" }}><ErrorMessage message={error} /></div> : (
+              <div className="table-wrap" style={{ margin: 0, borderTop: 0, borderRadius: "12px" }}>
+                <table>
+                  <thead>
                     <tr>
-                      <td colSpan={5} style={{ padding: '4rem 2rem', textAlign: 'center', color: 'var(--muted)' }}>No staff members found.</td>
+                      <th>Name &amp; Email</th>
+                      <th>Department &amp; Hostels</th>
+                      <th>Phone</th>
+                      <th>Status</th>
+                      <th>Actions</th>
                     </tr>
-                  ) : (
-                    staffData?.staff?.map(staff => (
-                      <tr key={staff.email} style={{ borderBottom: '1px solid var(--line)' }}>
-                        <td style={{ padding: '1rem', fontWeight: 500 }}>
-                          <div style={{ color: 'var(--text)' }}>{staff.full_name}</div>
-                          <div style={{ color: 'var(--muted)', fontSize: '0.85rem', marginTop: '4px' }}>{staff.email}</div>
-                        </td>
-                        <td style={{ padding: '1rem', color: 'var(--muted)' }}>
-                          <div style={{ fontWeight: 500, color: 'var(--text)', marginBottom: '4px' }}>{staff.department}</div>
-                          <div style={{ fontSize: '0.8rem', display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                            {staff.hostel_ids?.length > 0 ? staff.hostel_ids.map(hid => {
-                              const hname = hostelsData?.hostels?.find(h => h.id === hid)?.name || 'Hostel';
-                              return <span key={hid} style={{ background: 'var(--soft)', padding: '2px 6px', borderRadius: '4px' }}>{hname}</span>;
-                            }) : <span style={{ color: '#E50914' }}>Unassigned</span>}
-                          </div>
-                        </td>
-                        <td style={{ padding: '1rem', color: 'var(--muted)' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <Phone size={14}/> {staff.phone || 'N/A'}
-                          </div>
-                        </td>
-                        <td style={{ padding: '1rem' }}>
-                          <button className="button secondary" onClick={()=>{setEmail(staff.email);setName(staff.full_name);setPhone(staff.phone||"");setDepartment(staff.department);setSelectedHostels(staff.hostel_ids||[]);setAddSuccess("Edit the form, then save to update responsibilities or reactivate access.");}}>{staff.active?"Edit":"Reactivate"}</button>
-                          <span style={{ padding: '0.25rem 0.6rem', borderRadius: '9999px', fontSize: '0.8rem', fontWeight: 600, backgroundColor: staff.active ? '#16a34a20' : 'var(--line)', color: staff.active ? '#16a34a' : 'var(--muted)' }}>
-                            {staff.activation_status === 'PENDING_ACTIVATION' ? 'Invited' : staff.active ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                        <td style={{ padding: '1rem' }}>
-                          <button onClick={() => handleRevoke(staff.email)} title="Revoke Access" style={{ background: 'none', border: 'none', color: '#E50914', cursor: 'pointer', padding: '0.5rem', borderRadius: '4px' }}>
-                            <Trash2 size={16} />
-                          </button>
-                        </td>
+                  </thead>
+                  <tbody>
+                    {staffData?.staff?.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="muted" style={{ padding: "48px 20px", textAlign: "center" }}>No staff members found.</td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      staffData?.staff?.map(staff => (
+                        <tr key={staff.email}>
+                          <td style={{ fontWeight: 500 }}>
+                            <div style={{ color: "var(--text)" }}>{staff.full_name}</div>
+                            <div className="muted" style={{ fontSize: "12px", marginTop: "4px", fontWeight: 400 }}>{staff.email}</div>
+                          </td>
+                          <td className="muted">
+                            <div style={{ fontWeight: 500, color: "var(--text)", marginBottom: "6px" }}>{staff.department}</div>
+                            <div style={{ fontSize: "12px", display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                              {staff.hostel_ids?.length > 0 ? staff.hostel_ids.map(hid => {
+                                const hname = hostelsData?.hostels?.find(h => h.id === hid)?.name || "Hostel";
+                                return <span key={hid} style={{ background: "var(--soft)", border: "1px solid var(--line)", padding: "2px 6px", borderRadius: "6px" }}>{hname}</span>;
+                              }) : <span style={{ color: "var(--red)" }}>Unassigned</span>}
+                            </div>
+                          </td>
+                          <td className="muted">
+                            <div className="meta-item">
+                              <Phone size={14} strokeWidth={1.5} /> {staff.phone || "N/A"}
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                              <button className="button secondary small-button" onClick={()=>{setEmail(staff.email);setName(staff.full_name);setPhone(staff.phone||"");setDepartment(staff.department);setSelectedHostels(staff.hostel_ids||[]);setAddSuccess("Edit the form, then save to update responsibilities or reactivate access.");}}>{staff.active?"Edit":"Reactivate"}</button>
+                              <span className={`badge ${staff.active ? "badge-resolved" : ""}`}>
+                                <span /> {staff.activation_status === "PENDING_ACTIVATION" ? "Invited" : staff.active ? "Active" : "Inactive"}
+                              </span>
+                            </div>
+                          </td>
+                          <td>
+                            <button onClick={() => handleRevoke(staff.email)} title="Revoke Access" className="icon-button" style={{ color: "var(--red)" }}>
+                              <Trash2 size={15} strokeWidth={1.5} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </section>
 
         <section>
-          <div style={{ background: 'var(--card)', padding: '1.5rem', borderRadius: '12px', border: '1px solid var(--line)', position: 'sticky', top: '2rem' }}>
-            <h2 style={{ fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', color: 'var(--text)' }}>
-              <UserPlus size={18}/> Invite or update staff
+          <div className="card" style={{ position: "sticky", top: "24px" }}>
+            <h2 style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "20px" }}>
+              <UserPlus size={18} strokeWidth={1.5} /> Invite or update staff
             </h2>
-            
-            {addError && <div style={{ color: '#E50914', marginBottom: '1rem', fontSize: '0.9rem', background: '#E5091410', padding: '0.75rem', borderRadius: '8px' }}>{addError}</div>}
-            {addSuccess && <div style={{ color: '#16a34a', marginBottom: '1rem', fontSize: '0.9rem', background: '#16a34a10', overflowWrap: 'anywhere', padding: '0.75rem', borderRadius: '8px' }}>{addSuccess}{invitationUrl && <div><a href={invitationUrl} target="_blank" rel="noreferrer">Open staff setup</a><div style={{ marginTop: 6, userSelect: "all" }}>{invitationUrl}</div><button type="button" className="button secondary" style={{ marginTop: 8 }} onClick={async()=>{try{await navigator.clipboard.writeText(invitationUrl);setCopiedInvitation(true);}catch{setAddError("Select the invitation URL above and copy it manually.");}}}>{copiedInvitation?"Invitation link copied":"Copy invitation link"}</button></div>}</div>}
 
-            <form onSubmit={handleAddStaff} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-              <div>
-                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: 600, color: 'var(--muted)' }}>Full Name</label>
-                <input required type="text" value={name} onChange={e => setName(e.target.value)} style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)' }} placeholder="Ramesh Kumar" />
-              </div>
+            {addError && <div className="notice error-notice" role="alert">{addError}</div>}
+            {addSuccess && <div className="notice success-notice" role="status" style={{ overflowWrap: "anywhere" }}><div>{addSuccess}{invitationUrl && <div style={{ marginTop: "8px" }}><a href={invitationUrl} target="_blank" rel="noreferrer" className="recovery-login-link">Open staff setup</a><div className="mono" style={{ marginTop: "6px", userSelect: "all", fontSize: "12px" }}>{invitationUrl}</div><button type="button" className="button secondary small-button" style={{ marginTop: "8px" }} onClick={async()=>{try{await navigator.clipboard.writeText(invitationUrl);setCopiedInvitation(true);}catch{setAddError("Select the invitation URL above and copy it manually.");}}}>{copiedInvitation?"Invitation link copied":"Copy invitation link"}</button></div>}</div></div>}
 
-              <div>
-                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: 600, color: 'var(--muted)' }}>Email Address (Required for login)</label>
-                <input required type="email" value={email} onChange={e => setEmail(e.target.value)} style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)' }} placeholder="ramesh@campusfix.local" />
-              </div>
-              
-              <div>
-                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: 600, color: 'var(--muted)' }}>Phone (optional)</label>
-                <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)' }} placeholder="+919876543210" pattern="^\+[1-9]\d{1,14}$" title="Start with country code e.g. +91" />
-              </div>
+            <form onSubmit={handleAddStaff} className="form-stack">
+              <label>
+                Full Name
+                <input required type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Ramesh Kumar" />
+              </label>
 
-              <div>
-                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: 600, color: 'var(--muted)' }}>Department</label>
-                <select value={department} onChange={e => setDepartment(e.target.value)} style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)' }}>
+              <label>
+                Email Address (Required for login)
+                <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="ramesh@campusfix.local" />
+              </label>
+
+              <label>
+                Phone (optional)
+                <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+919876543210" pattern="^\+[1-9]\d{1,14}$" title="Start with country code e.g. +91" />
+              </label>
+
+              <label>
+                Department
+                <select value={department} onChange={e => setDepartment(e.target.value)}>
                   {STAFF_DEPARTMENTS.map(dept => (
                     <option key={dept} value={dept}>{dept}</option>
                   ))}
                 </select>
-              </div>
+              </label>
 
               <div>
-                <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: 600, color: 'var(--muted)' }}>Hostel Assignments (Select at least one)</label>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '150px', overflowY: 'auto', padding: '0.5rem', border: '1px solid var(--line)', borderRadius: '6px', background: 'var(--bg)' }}>
+                <span className="field-label" style={{ marginBottom: "6px" }}>Hostel Assignments (Select at least one)</span>
+                <div className="stack-sm" style={{ maxHeight: "160px", overflowY: "auto", padding: "10px", border: "1px solid var(--line)", borderRadius: "8px", background: "var(--bg)" }}>
                   {hostelsData?.hostels?.map(hostel => (
-                    <label key={hostel.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', color: 'var(--text)', cursor: 'pointer' }}>
-                      <input 
-                        type="checkbox" 
-                        checked={selectedHostels.includes(hostel.id)} 
-                        onChange={() => handleHostelToggle(hostel.id)} 
-                        style={{ width: '16px', height: '16px' }}
+                    <label key={hostel.id} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "var(--text)", cursor: "pointer", fontWeight: 400 }}>
+                      <input
+                        type="checkbox"
+                        checked={selectedHostels.includes(hostel.id)}
+                        onChange={() => handleHostelToggle(hostel.id)}
+                        style={{ width: "16px", height: "16px" }}
                       />
                       {hostel.name}
                     </label>
@@ -192,8 +196,8 @@ export default function StaffManagement() {
                 </div>
               </div>
 
-              <button type="submit" className="button primary" disabled={isSubmitting} style={{ marginTop: '0.5rem' }}>
-                {isSubmitting ? "Saving & sending..." : "Save staff & send invitation"}
+              <button type="submit" className="button primary" disabled={isSubmitting}>
+                {isSubmitting ? "Saving & sending…" : "Save staff & send invitation"}
               </button>
             </form>
           </div>

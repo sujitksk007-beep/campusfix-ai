@@ -5,9 +5,10 @@ import { AppShell } from "@/components/AppShell";
 import { ComplaintTable } from "@/components/ComplaintTable";
 import { Loading } from "@/components/UI";
 import Link from "next/link";
-import { Plus, Check, X, Copy } from "lucide-react";
+import { Building2, Check, Copy, MapPin, Plus, Tag, X } from "lucide-react";
 import { useState } from "react";
 import { ComplaintPhoto } from "@/components/ComplaintPhoto";
+import { StatusBadge } from "@/components/StatusBadge";
 import { dateTime } from "@/components/api";
 import { ALL_DEPARTMENTS, DEPARTMENTS } from "@/lib/priority";
 
@@ -36,7 +37,7 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
     if (!phone) return "#";
     const cleanNum = phone.replace(/[^0-9]/g, "");
     const fullNum = cleanNum.length === 10 ? "91" + cleanNum : cleanNum;
-    const msg = `🛠️ *CampusFix Task Assignment*\n\n📌 *Issue*: ${issue.title}\n📍 *Location*: ${issue.location}\n⚠️ *Priority*: ${issue.priority.toUpperCase()}\n\nPlease check your staff dashboard and provide an ETA.`;
+    const msg = `*CampusFix Task Assignment*\n\n*Issue*: ${issue.title}\n*Location*: ${issue.location}\n*Priority*: ${issue.priority}\n\nPlease check your staff dashboard and provide an ETA.`;
     return `https://api.whatsapp.com/send?phone=${fullNum}&text=${encodeURIComponent(msg)}`;
   };
 
@@ -100,42 +101,41 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
   };
 
   return (
-    <div style={{ padding: '1.5rem', backgroundColor: 'var(--card)', borderRadius: '12px', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <div className="card stack-md">
       <ComplaintPhoto id={issue.id} hasPhoto={!!issue.image_path}/>
-      <small>{issue.public_id||issue.id} · {dateTime(issue.created_at)}</small>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+      <small className="ticket-ref muted">{issue.public_id||issue.id} · {dateTime(issue.created_at)}</small>
+      <div className="issue-card-header">
         <div>
-          <h3 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text)', marginBottom: '0.25rem' }}>{issue.title}</h3>
-          <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '0.5rem' }}>{issue.description}</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', color: 'var(--muted)', fontSize: '0.85rem' }}>
-            <span>📍 {issue.location || (issue.room_number ? `Room ${issue.room_number}` : "Not specified")}</span>
-            <span>🏷️ {issue.category}</span>
-            <span>🏢 {issue.department}</span>
+          <h3 className="issue-card-title">{issue.title}</h3>
+          <p className="issue-card-desc">{issue.description}</p>
+          <div className="meta-row">
+            <span className="meta-item"><MapPin size={14} strokeWidth={1.5} /> {issue.location || (issue.room_number ? `Room ${issue.room_number}` : "Not specified")}</span>
+            <span className="meta-item"><Tag size={14} strokeWidth={1.5} /> {issue.category}</span>
+            <span className="meta-item"><Building2 size={14} strokeWidth={1.5} /> {issue.department}</span>
           </div>
           {issue.stacked_count > 0 && (
-            <div style={{ marginTop: '0.5rem', color: 'var(--red)', fontSize: '0.85rem', fontWeight: 600 }}>
+            <div style={{ marginTop: "8px", color: "var(--red)", fontSize: "13px", fontWeight: 500 }}>
               Historical grouped reports: {issue.stacked_count}
             </div>
           )}
         </div>
-        <span style={{ padding: '0.25rem 0.75rem', borderRadius: '9999px', fontSize: '0.8rem', backgroundColor: issue.priority === 'critical' ? '#fee2e2' : 'var(--soft)', color: issue.priority === 'critical' ? 'var(--red)' : 'var(--text)', fontWeight: 600 }}>
-          {issue.priority.toUpperCase()}
-        </span>
+        <StatusBadge value={issue.priority} />
       </div>
 
-      {error && <div style={{ color: 'var(--red)', fontSize: '0.85rem' }}>{error}</div>}
+      {error && <div className="auth-form-error" role="alert">{error}</div>}
 
-      <div style={{ marginTop: '0.5rem', paddingTop: '1rem', borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div className="stack-md" style={{ paddingTop: "16px", borderTop: "1px solid var(--line)" }}>
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500, color: 'var(--text)' }}>Assign Staff / Worker (Required for Approval):</label>
-          </div>
+          <label className="field-label" style={{ color: "var(--text)", fontSize: "13px", marginBottom: "8px" }}>
+            Assign Staff / Worker (Required for Approval)
+          </label>
           <select 
             value={effectiveStaffId} 
             onChange={(e) => setSelectedStaffId(e.target.value)}
-            style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', maxWidth: '460px' }}
+            className="input-control"
+            style={{ maxWidth: "460px" }}
           >
-            <option value="">{`Select staff for ${issue.department} (${eligibleStaff.length} available)...`}</option>
+            <option value="">{`Select staff for ${issue.department} (${eligibleStaff.length} available)`}</option>
             {eligibleStaff.map((staff) => (
               <option key={staff.id || staff.email || ""} value={staff.id || staff.email || ""}>
                 {staff.full_name} · {staff.email} ({staff.department})
@@ -143,24 +143,25 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
             ))}
           </select>
           {eligibleStaff.length > 0 ? (
-            <p style={{ color: 'var(--muted)', fontSize: '0.82rem', marginTop: '0.4rem' }}>
+            <p className="muted" style={{ fontSize: "12px", marginTop: "6px" }}>
               Available staff ({eligibleStaff.length}): {eligibleStaff.map((s) => `${s.full_name} (${s.email})`).join(", ")}
             </p>
           ) : (
-            <p style={{ color: 'var(--muted)', fontSize: '0.82rem', marginTop: '0.4rem' }}>
+            <p className="muted" style={{ fontSize: "12px", marginTop: "6px" }}>
               No active staff in {issue.department} mapped to this hostel. Add staff under Manage Staff or reroute the department below.
             </p>
           )}
         </div>
 
-        <details style={{ fontSize: '0.85rem' }}>
-          <summary style={{ cursor: 'pointer', color: 'var(--muted)', fontWeight: 500 }}>Reroute department</summary>
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.6rem' }}>
+        <details style={{ fontSize: "13px" }}>
+          <summary style={{ cursor: "pointer", color: "var(--muted)", fontWeight: 500 }}>Reroute department</summary>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginTop: "10px" }}>
             <select
               value={rerouteDept}
               onChange={(e) => setRerouteDept(e.target.value)}
               disabled={isSubmitting}
-              style={{ padding: '0.55rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)' }}
+              className="input-control"
+              style={{ width: "auto" }}
             >
               {DEPARTMENTS.map((dept) => (
                 <option key={dept} value={dept}>{dept}</option>
@@ -168,11 +169,12 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
             </select>
             <input
               type="text"
-              placeholder="Routing reason (at least 10 characters)..."
+              placeholder="Routing reason (at least 10 characters)"
               value={rerouteReason}
               onChange={(e) => setRerouteReason(e.target.value)}
               disabled={isSubmitting}
-              style={{ flex: 1, padding: '0.55rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', minWidth: '200px' }}
+              className="input-control"
+              style={{ flex: 1, minWidth: "200px" }}
             />
             <button type="button" onClick={handleReroute} disabled={isSubmitting} className="button secondary">
               Reroute
@@ -180,22 +182,23 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
           </div>
         </details>
 
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
           <input 
             type="text" 
-            placeholder="Reason for rejection or duplication..." 
+            placeholder="Reason for rejection or duplication" 
             value={note} 
             onChange={(e) => setNote(e.target.value)}
-            style={{ flex: 1, padding: '0.6rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', minWidth: '200px' }}
+            className="input-control"
+            style={{ flex: 1, minWidth: "200px" }}
           />
-          <button onClick={() => handleAction("rejected")} disabled={isSubmitting} className="button secondary" style={{ color: 'var(--red)', borderColor: 'var(--red)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <X size={16} /> Reject
+          <button onClick={() => handleAction("rejected")} disabled={isSubmitting} className="button secondary danger-outline">
+            <X size={16} strokeWidth={1.5} /> Reject
           </button>
-          <button onClick={() => handleAction("duplicate")} disabled={isSubmitting} className="button secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <Copy size={16} /> Duplicate
+          <button onClick={() => handleAction("duplicate")} disabled={isSubmitting} className="button secondary">
+            <Copy size={16} strokeWidth={1.5} /> Duplicate
           </button>
-          <button onClick={() => handleAction("approved")} disabled={isSubmitting || !effectiveStaffId} className="button primary" style={{ backgroundColor: '#16a34a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <Check size={16} /> Approve & Assign
+          <button onClick={() => handleAction("approved")} disabled={isSubmitting || !effectiveStaffId} className="button primary ok-action">
+            <Check size={16} strokeWidth={1.5} /> Approve &amp; Assign
           </button>
         </div>
       </div>
@@ -203,11 +206,19 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
   );
 }
 
-function MetricCard({ title, value, color }: { title: string, value: number, color: string }) {
+function MetricCard({ title, value, tone }: { title: string; value: number; tone?: "brand" | "red" | "warn" | "ok" }) {
+  const toneColor =
+    tone === "red"
+      ? "var(--red)"
+      : tone === "warn"
+        ? "var(--warn)"
+        : tone === "ok"
+          ? "var(--ok)"
+          : "var(--brand)";
   return (
-    <div style={{ padding: '1.5rem', backgroundColor: 'var(--card)', borderRadius: '12px', border: `1px solid var(--line)`, borderTop: `4px solid ${color}`, display: 'flex', flexDirection: 'column' }}>
-      <span style={{ fontSize: '0.9rem', color: 'var(--muted)', fontWeight: 500 }}>{title}</span>
-      <span style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--text)', marginTop: '0.5rem' }}>{value}</span>
+    <div className="stat-card" style={{ borderTop: `2px solid ${toneColor}` }}>
+      <span>{title}</span>
+      <strong>{value}</strong>
     </div>
   );
 }
@@ -249,12 +260,12 @@ export default function AdminDashboard() {
           <p>Manage all campus issues and coordinate with staff.</p>
         </div>
         <Link href="/admin/staff" className="button primary">
-          <Plus size={16} /> Manage Staff
+          <Plus size={16} strokeWidth={1.5} /> Manage Staff
         </Link>
       </div>
 
       <section className="issue-card recovery-dashboard-card">
-        <div><span className="eyebrow">ACCOUNT SECURITY</span><h2>Password reset requests</h2>
+        <div><span className="eyebrow">Account security</span><h2>Password reset requests</h2>
           <p>Verify the account holder through an approved campus channel before issuing a one-time offline reset code.</p></div>
         <Link className="button secondary" href="/admin/password-resets">Review recovery requests</Link>
       </section>
@@ -262,23 +273,26 @@ export default function AdminDashboard() {
       {loading && !data ? (
         <Loading />
       ) : error ? (
-        <div className="error-message">{error}</div>
+        <div className="notice error-notice" role="alert">{error}</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          {/* Dashboard Metrics */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
-            {totals ? <><MetricCard title="Total tickets" value={totals.stats.total} color="#3b82f6" />
-            <MetricCard title="Pending" value={totals.stats.pending} color="var(--red)" />
-            <MetricCard title="In progress" value={totals.stats.active} color="#f59e0b" />
-            <MetricCard title="Resolved" value={totals.stats.resolved} color="#10b981" /></> : <p>{statsError || "Loading totals…"}</p>}
-          </div>
+        <div className="stack-lg">
+          {totals ? (
+            <div className="stat-grid" style={{ marginBottom: 0 }}>
+              <MetricCard title="Total tickets" value={totals.stats.total} tone="brand" />
+              <MetricCard title="Pending" value={totals.stats.pending} tone="red" />
+              <MetricCard title="In progress" value={totals.stats.active} tone="warn" />
+              <MetricCard title="Resolved" value={totals.stats.resolved} tone="ok" />
+            </div>
+          ) : (
+            <p className="muted">{statsError || "Loading totals…"}</p>
+          )}
 
           <section>
-            <h2 style={{ marginBottom: '1rem', color: 'var(--red)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <h2 className="section-rule-pending" style={{ marginBottom: "16px" }}>
               Pending Approval ({pending.length})
             </h2>
             {pending.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div className="stack-md">
                 {pending.map(issue => (
                   <AdminActionCard 
                     key={issue.id} 
@@ -294,7 +308,7 @@ export default function AdminDashboard() {
           </section>
 
           <section className="card">
-            <h2 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <h2 style={{ marginBottom: "16px" }}>
               Active Tasks ({active.length})
             </h2>
             {active.length > 0 ? (
@@ -305,7 +319,7 @@ export default function AdminDashboard() {
           </section>
 
           <section className="card">
-            <h2 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <h2 style={{ marginBottom: "16px" }}>
               Recently Resolved ({resolved.length})
             </h2>
             {resolved.length > 0 ? (

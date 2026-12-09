@@ -109,7 +109,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
               <Image src="/branding/nit-patna-logo.png" alt="NIT Patna logo" width={32} height={32} style={{ objectFit: "contain", flexShrink: 0 }} />
             </span>
             <span>
-              CampusFix<span className="brand-sub">NIT PATNA</span>
+              CampusFix<span className="brand-sub">NIT Patna</span>
             </span>
           </Link>
           <div className="role-label">
@@ -128,7 +128,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
                   aria-current={pathname === href ? "page" : undefined}
                   className={`nav-item ${pathname === href ? "active" : ""}`}
                 >
-                  <Icon size={18} />
+                  <Icon size={16} strokeWidth={1.5} />
                   <span>{label}</span>
                   {href === "/notifications" && unread > 0 && (
                     <b className="nav-count">{unread > 99 ? "99+" : unread}</b>
@@ -139,7 +139,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
           </nav>
           <div className="sidebar-bottom">
             <div className="workspace-note">
-              <ShieldCheck size={18} />
+              <ShieldCheck size={16} strokeWidth={1.5} />
               <span>
                 Verified campus
                 <br />
@@ -147,7 +147,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
               </span>
             </div>
             <button className="nav-item logout-button" onClick={logout} disabled={signingOut}>
-              <LogOut size={18} />
+              <LogOut size={16} strokeWidth={1.5} />
               <span>{signingOut ? "Signing out…" : "Sign out"}</span>
             </button>
           </div>
@@ -172,7 +172,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
                   onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
                   aria-label="Toggle theme"
                 >
-                  {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+                  {theme === "dark" ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
                 </button>
               )}
               <Link
@@ -180,7 +180,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
                 className="icon-button"
                 aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
               >
-                <Bell size={19} />
+                <Bell size={16} strokeWidth={1.5} />
                 {unread > 0 && <span className="dot" />}
               </Link>
               <span className="avatar" title={profile.email || undefined}>
@@ -196,7 +196,7 @@ export function AppShell({ role, children }: { role?: Role; children: ReactNode 
                 disabled={signingOut}
                 aria-label="Sign out"
               >
-                <LogOut size={18} />
+                <LogOut size={16} strokeWidth={1.5} />
               </button>
             </div>
           </header>

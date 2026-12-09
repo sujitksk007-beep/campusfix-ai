@@ -8,7 +8,7 @@ import { Loading, ErrorMessage } from "@/components/UI";
 import { compressPhoto } from "@/lib/compress-photo";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Play, Clock, CheckCircle2, ArrowUpRight, Upload } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Clock, MapPin, Play, Tag, Upload } from "lucide-react";
 
 type Lang = "en" | "hi";
 
@@ -20,30 +20,30 @@ const DICT = {
   "No new tasks": { en: "No new tasks waiting to be started.", hi: "शुरू करने के लिए कोई नए कार्य नहीं हैं।" },
   "No tasks in progress": { en: "No tasks currently in progress.", hi: "वर्तमान में कोई कार्य जारी नहीं है।" },
   "Start Work": { en: "Start Work", hi: "कार्य शुरू करें" },
-  "Updating": { en: "Updating...", hi: "अपडेट हो रहा है..." },
-  "Provide Update": { en: "Provide Progress Update & ETA:", hi: "प्रगति अपडेट और अनुमानित समय दें:" },
-  "What are you doing": { en: "What are you doing? (e.g. Buying parts...)", hi: "आप क्या कर रहे हैं? (उदा. पुर्जे खरीद रहे हैं...)" },
+  "Updating": { en: "Updating…", hi: "अपडेट हो रहा है…" },
+  "Provide Update": { en: "Provide Progress Update & ETA", hi: "प्रगति अपडेट और अनुमानित समय दें" },
+  "What are you doing": { en: "What are you doing? (e.g. Buying parts)", hi: "आप क्या कर रहे हैं? (उदा. पुर्जे खरीद रहे हैं)" },
   "Update Progress": { en: "Update Progress", hi: "प्रगति अपडेट करें" },
-  "Final Note": { en: "Final Resolution Note (at least 10 characters):", hi: "अंतिम समाधान नोट (कम से कम 10 अक्षर):" },
+  "Final Note": { en: "Final Resolution Note (at least 10 characters)", hi: "अंतिम समाधान नोट (कम से कम 10 अक्षर)" },
   "eg replaced": { en: "e.g. Replaced the faulty pipe and verified no leaks.", hi: "उदा. खराब पाइप बदल दिया गया और कोई रिसाव नहीं।" },
   "Mark Completed": { en: "Mark Completed", hi: "पूरा हुआ मार्क करें" },
-  "Resolving": { en: "Resolving...", hi: "समाधान किया जा रहा है..." },
+  "Resolving": { en: "Resolving…", hi: "समाधान किया जा रहा है…" },
   "Error ETA": { en: "Please provide an ETA or a progress note.", hi: "कृपया एक अनुमानित समय या प्रगति नोट दें।" },
   "Error Note": { en: "Please provide a resolution note of at least 10 characters.", hi: "कृपया कम से कम 10 अक्षरों का समाधान नोट दें।" },
   "Resolved Tasks": { en: "Resolved", hi: "समाधान हो चुका" },
   "No resolved tasks": { en: "No resolved tasks yet.", hi: "अभी तक कोई समाधान किया गया कार्य नहीं है।" },
   "View details": { en: "View details", hi: "विवरण देखें" },
-  "Resolution Photo Label": { en: "Work / Resolution Photo (optional):", hi: "कार्य / समाधान फोटो (वैकल्पिक):" },
+  "Resolution Photo Label": { en: "Work / Resolution Photo (optional)", hi: "कार्य / समाधान फोटो (वैकल्पिक)" },
   "Choose photo": { en: "Choose photo", hi: "फोटो चुनें" },
   "Remove photo": { en: "Remove photo", hi: "फोटो हटाएं" },
-  "Uploading photo": { en: "Uploading photo...", hi: "फोटो अपलोड हो रहा है..." },
+  "Uploading photo": { en: "Uploading photo…", hi: "फोटो अपलोड हो रहा है…" },
 };
 
-const PRIORITIES: Record<string, { en: string, hi: string }> = {
-  critical: { en: "CRITICAL", hi: "अत्यंत गंभीर" },
-  high: { en: "HIGH", hi: "उच्च" },
-  medium: { en: "MEDIUM", hi: "मध्यम" },
-  low: { en: "LOW", hi: "कम" }
+const PRIORITIES: Record<string, { en: string; hi: string }> = {
+  critical: { en: "Critical", hi: "अत्यंत गंभीर" },
+  high: { en: "High", hi: "उच्च" },
+  medium: { en: "Medium", hi: "मध्यम" },
+  low: { en: "Low", hi: "कम" },
 };
 
 function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate: () => Promise<unknown> | void, lang: Lang }) {
@@ -149,17 +149,19 @@ function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate:
   };
 
   const photoPicker = (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-      <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text)' }}>{DICT["Resolution Photo Label"][lang]}</label>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-        <label className="button secondary small-button" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-          <Upload size={14} /> {DICT["Choose photo"][lang]}
+    <div className="stack-sm">
+      <label className="field-label" style={{ color: "var(--text)", fontSize: "13px", marginBottom: 0 }}>
+        {DICT["Resolution Photo Label"][lang]}
+      </label>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+        <label className="button secondary small-button" style={{ cursor: "pointer" }}>
+          <Upload size={14} strokeWidth={1.5} /> {DICT["Choose photo"][lang]}
           <input
             ref={fileInputRef}
             type="file"
             accept="image/*"
             disabled={isSubmitting || processingPhoto}
-            style={{ display: 'none' }}
+            style={{ display: "none" }}
             onChange={(e) => void choosePhoto(e.target.files?.[0])}
           />
         </label>
@@ -171,86 +173,93 @@ function StaffIssueCard({ issue, onUpdate, lang }: { issue: Complaint, onUpdate:
       </div>
       {preview && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={preview} alt="Staff resolution preview" style={{ maxWidth: '180px', maxHeight: '120px', borderRadius: '6px', objectFit: 'cover', border: '1px solid var(--line)' }} />
+        <img
+          src={preview}
+          alt="Staff resolution preview"
+          style={{ maxWidth: "180px", maxHeight: "120px", borderRadius: "8px", objectFit: "cover", border: "1px solid var(--line)" }}
+        />
       )}
     </div>
   );
 
   return (
-    <div style={{ padding: '1.5rem', backgroundColor: 'var(--card)', borderRadius: '12px', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <div className="card stack-md">
       <ComplaintPhoto id={issue.id} hasPhoto={!!issue.image_path} />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="issue-card-header">
         <div>
-          <h3 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text)', marginBottom: '0.25rem' }}>{issue.title}</h3>
-          <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '0.5rem' }}>{issue.description}</p>
-          <div style={{ display: 'flex', gap: '1rem', color: 'var(--muted)', fontSize: '0.85rem' }}>
-            <span>📍 {issue.location || (issue.room_number ? `Room ${issue.room_number}` : "Not specified")}</span>
-            <span>🏷️ {issue.category}</span>
+          <h3 className="issue-card-title">{issue.title}</h3>
+          <p className="issue-card-desc">{issue.description}</p>
+          <div className="meta-row">
+            <span className="meta-item"><MapPin size={14} strokeWidth={1.5} /> {issue.location || (issue.room_number ? `Room ${issue.room_number}` : "Not specified")}</span>
+            <span className="meta-item"><Tag size={14} strokeWidth={1.5} /> {issue.category}</span>
           </div>
         </div>
-        <span style={{ padding: '0.25rem 0.75rem', borderRadius: '9999px', fontSize: '0.8rem', backgroundColor: issue.priority === 'critical' ? '#fee2e2' : 'var(--soft)', color: issue.priority === 'critical' ? '#e50914' : 'var(--text)', fontWeight: 600 }}>
-          {PRIORITIES[issue.priority]?.[lang] || issue.priority.toUpperCase()}
+        <span className={`badge badge-${issue.priority.toLowerCase()}`}>
+          <span />{PRIORITIES[issue.priority]?.[lang] || issue.priority}
         </span>
       </div>
 
-      {error && <div style={{ color: '#e50914', fontSize: '0.85rem' }}>{error}</div>}
+      {error && <div className="auth-form-error" role="alert">{error}</div>}
 
-      <div style={{ marginTop: '0.5rem', paddingTop: '1rem', borderTop: '1px solid var(--line)' }}>
+      <div style={{ paddingTop: "16px", borderTop: "1px solid var(--line)" }}>
         {issue.status === "approved" && (
-          <button 
-            onClick={handleStartWork} 
-            disabled={isSubmitting} 
-            className="button primary" 
-            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', justifyContent: 'center', backgroundColor: '#3b82f6', padding: '0.75rem' }}
+          <button
+            onClick={handleStartWork}
+            disabled={isSubmitting}
+            className="button primary full"
           >
-            <Play size={18} /> {isSubmitting ? DICT["Updating"][lang] : DICT["Start Work"][lang]}
+            <Play size={16} strokeWidth={1.5} /> {isSubmitting ? DICT["Updating"][lang] : DICT["Start Work"][lang]}
           </button>
         )}
 
         {issue.status === "work_started" && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500, color: 'var(--text)' }}>{DICT["Provide Update"][lang]}</label>
-            <input 
-              type="datetime-local" 
-              value={eta} 
+          <div className="stack-sm">
+            <label className="field-label" style={{ color: "var(--text)", fontSize: "13px" }}>
+              {DICT["Provide Update"][lang]}
+            </label>
+            <input
+              type="datetime-local"
+              value={eta}
               onChange={(e) => setEta(e.target.value)}
-              style={{ padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', width: '100%' }}
+              className="input-control"
             />
-            <textarea 
-              value={resolutionNote} 
+            <textarea
+              value={resolutionNote}
               onChange={(e) => setResolutionNote(e.target.value)}
               placeholder={DICT["What are you doing"][lang]}
-              style={{ padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', width: '100%', minHeight: '60px' }}
+              className="input-control"
+              style={{ minHeight: "68px" }}
             />
             {photoPicker}
-            <button 
-              onClick={handleSetProgress} 
-              disabled={isSubmitting || processingPhoto} 
-              className="button primary" 
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', justifyContent: 'center', backgroundColor: '#f59e0b', padding: '0.75rem' }}
+            <button
+              onClick={handleSetProgress}
+              disabled={isSubmitting || processingPhoto}
+              className="button primary full warn-action"
             >
-              <Clock size={18} /> {uploadingPhoto ? DICT["Uploading photo"][lang] : isSubmitting ? DICT["Updating"][lang] : DICT["Update Progress"][lang]}
+              <Clock size={16} strokeWidth={1.5} /> {uploadingPhoto ? DICT["Uploading photo"][lang] : isSubmitting ? DICT["Updating"][lang] : DICT["Update Progress"][lang]}
             </button>
           </div>
         )}
 
         {issue.status === "in_progress" && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500, color: 'var(--text)' }}>{DICT["Final Note"][lang]}</label>
-            <textarea 
-              value={resolutionNote} 
+          <div className="stack-sm">
+            <label className="field-label" style={{ color: "var(--text)", fontSize: "13px" }}>
+              {DICT["Final Note"][lang]}
+            </label>
+            <textarea
+              value={resolutionNote}
               onChange={(e) => setResolutionNote(e.target.value)}
               placeholder={DICT["eg replaced"][lang]}
-              style={{ padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', width: '100%', minHeight: '80px' }}
+              className="input-control"
+              style={{ minHeight: "84px" }}
             />
             {photoPicker}
-            <button 
-              onClick={handleResolve} 
-              disabled={isSubmitting || processingPhoto} 
-              className="button primary" 
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', justifyContent: 'center', backgroundColor: '#16a34a', padding: '0.75rem' }}
+            <button
+              onClick={handleResolve}
+              disabled={isSubmitting || processingPhoto}
+              className="button primary full ok-action"
             >
-              <CheckCircle2 size={18} /> {uploadingPhoto ? DICT["Uploading photo"][lang] : isSubmitting ? DICT["Resolving"][lang] : DICT["Mark Completed"][lang]}
+              <CheckCircle2 size={16} strokeWidth={1.5} /> {uploadingPhoto ? DICT["Uploading photo"][lang] : isSubmitting ? DICT["Resolving"][lang] : DICT["Mark Completed"][lang]}
             </button>
           </div>
         )}
@@ -292,16 +301,16 @@ export default function StaffDashboard() {
           <h1>{mounted ? DICT["Work Queue"][lang] : DICT["Work Queue"]["en"]}</h1>
           <p>{mounted ? DICT["Review assigned tasks, update progress, and resolve issues."][lang] : DICT["Review assigned tasks, update progress, and resolve issues."]["en"]}</p>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem", background: "var(--line)", padding: "0.25rem", borderRadius: "8px" }}>
-          <button 
+        <div className="segmented">
+          <button
             onClick={() => handleLang("en")}
-            style={{ padding: "0.5rem 1rem", borderRadius: "6px", background: mounted && lang === "en" ? "var(--card)" : "transparent", border: mounted && lang === "en" ? "1px solid var(--line)" : "none", color: mounted && lang === "en" ? "var(--text)" : "var(--muted)", fontWeight: 600, boxShadow: mounted && lang === "en" ? "0 1px 3px rgba(0,0,0,0.1)" : "none" }}
+            className={mounted && lang === "en" ? "segmented-btn is-active" : "segmented-btn"}
           >
             English
           </button>
-          <button 
+          <button
             onClick={() => handleLang("hi")}
-            style={{ padding: "0.5rem 1rem", borderRadius: "6px", background: mounted && lang === "hi" ? "var(--card)" : "transparent", border: mounted && lang === "hi" ? "1px solid var(--line)" : "none", color: mounted && lang === "hi" ? "var(--text)" : "var(--muted)", fontWeight: 600, boxShadow: mounted && lang === "hi" ? "0 1px 3px rgba(0,0,0,0.1)" : "none" }}
+            className={mounted && lang === "hi" ? "segmented-btn is-active" : "segmented-btn"}
           >
             हिन्दी
           </button>
@@ -313,13 +322,12 @@ export default function StaffDashboard() {
       ) : error ? (
         <ErrorMessage message={error} />
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '2rem' }}>
-          
+        <div className="queue-grid">
           <section>
-            <h2 style={{ marginBottom: '1.5rem', fontSize: '1.25rem', color: 'var(--text)', borderBottom: '2px solid #e50914', paddingBottom: '0.5rem', display: 'inline-block' }}>
+            <h2 className="section-rule-pending" style={{ marginBottom: "20px", fontSize: "18px" }}>
               {(mounted ? DICT["New Tasks"][lang] : DICT["New Tasks"]["en"])} ({newlyAssigned.length})
             </h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div className="stack-md">
               {newlyAssigned.length === 0 ? (
                 <p className="muted">{mounted ? DICT["No new tasks"][lang] : DICT["No new tasks"]["en"]}</p>
               ) : (
@@ -331,10 +339,10 @@ export default function StaffDashboard() {
           </section>
 
           <section>
-            <h2 style={{ marginBottom: '1.5rem', fontSize: '1.25rem', color: 'var(--text)', borderBottom: '2px solid #f59e0b', paddingBottom: '0.5rem', display: 'inline-block' }}>
+            <h2 className="section-rule-active" style={{ marginBottom: "20px", fontSize: "18px" }}>
               {(mounted ? DICT["In Progress Tasks"][lang] : DICT["In Progress Tasks"]["en"])} ({inProgressTasks.length})
             </h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div className="stack-md">
               {inProgressTasks.length === 0 ? (
                 <p className="muted">{mounted ? DICT["No tasks in progress"][lang] : DICT["No tasks in progress"]["en"]}</p>
               ) : (
@@ -346,35 +354,33 @@ export default function StaffDashboard() {
           </section>
 
           <section>
-            <h2 style={{ marginBottom: '1.5rem', fontSize: '1.25rem', color: 'var(--text)', borderBottom: '2px solid #16a34a', paddingBottom: '0.5rem', display: 'inline-block' }}>
+            <h2 className="section-rule-resolved" style={{ marginBottom: "20px", fontSize: "18px" }}>
               {(mounted ? DICT["Resolved Tasks"][lang] : DICT["Resolved Tasks"]["en"])} ({resolvedTasks.length})
             </h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div className="stack-md">
               {resolvedTasks.length === 0 ? (
                 <p className="muted">{mounted ? DICT["No resolved tasks"][lang] : DICT["No resolved tasks"]["en"]}</p>
               ) : (
                 resolvedTasks.map((issue) => (
-                  <div key={issue.id} style={{ padding: '1.5rem', backgroundColor: 'var(--card)', borderRadius: '12px', border: '1px solid var(--line)', borderLeft: '4px solid #16a34a', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+                  <div key={issue.id} className="card card-resolved-border stack-sm">
+                    <div className="issue-card-header">
                       <div>
-                        <small className="muted">{issue.public_id} · {dateTime(issue.resolved_at || issue.updated_at)}</small>
-                        <h3 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text)', margin: '0.25rem 0' }}>{issue.title}</h3>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', color: 'var(--muted)', fontSize: '0.85rem' }}>
-                          <span>📍 {issue.location || (issue.room_number ? `Room ${issue.room_number}` : "Not specified")}</span>
-                          <span>🏷️ {issue.category}</span>
+                        <small className="ticket-ref muted">{issue.public_id} · {dateTime(issue.resolved_at || issue.updated_at)}</small>
+                        <h3 className="issue-card-title">{issue.title}</h3>
+                        <div className="meta-row">
+                          <span className="meta-item"><MapPin size={14} strokeWidth={1.5} /> {issue.location || (issue.room_number ? `Room ${issue.room_number}` : "Not specified")}</span>
+                          <span className="meta-item"><Tag size={14} strokeWidth={1.5} /> {issue.category}</span>
                         </div>
                       </div>
                       <StatusBadge value={issue.status} />
                     </div>
                     {issue.resolution_note && (
-                      <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text)', background: 'var(--soft)', padding: '0.75rem', borderRadius: '6px' }}>
-                        {issue.resolution_note}
-                      </p>
+                      <p className="resolution-note-box">{issue.resolution_note}</p>
                     )}
                     <ComplaintPhoto id={issue.id} hasPhoto={!!issue.resolution_image_path} kind="resolution" />
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <Link href={`/staff/complaints/${issue.id}`} className="button secondary small-button" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                        {mounted ? DICT["View details"][lang] : DICT["View details"]["en"]} <ArrowUpRight size={15} />
+                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                      <Link href={`/staff/complaints/${issue.id}`} className="button secondary small-button">
+                        {mounted ? DICT["View details"][lang] : DICT["View details"]["en"]} <ArrowUpRight size={14} strokeWidth={1.5} />
                       </Link>
                     </div>
                   </div>
@@ -382,7 +388,6 @@ export default function StaffDashboard() {
               )}
             </div>
           </section>
-
         </div>
       )}
     </AppShell>

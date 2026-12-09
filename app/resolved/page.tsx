@@ -1,4 +1,6 @@
 import Link from "next/link";
+import Image from "next/image";
+import { ArrowLeft } from "lucide-react";
 import { createServiceClient } from "@/lib/supabase-server";
 import { DEPARTMENTS } from "@/lib/priority";
 
@@ -21,21 +23,34 @@ export default async function ResolvedDashboard() {
   }
 
   return (
-    <main className="landing" style={{ minHeight: "100vh", padding: "2rem" }}>
+    <main className="landing">
       <nav className="landing-nav" aria-label="Main navigation">
-        <Link href="/" className="brand">CampusFix · NIT Patna</Link>
-        <Link href="/" className="button secondary">Back to Home</Link>
+        <Link href="/" className="brand">
+          <span className="brand-mark">
+            <Image src="/branding/nit-patna-logo.png" alt="NIT Patna logo" width={32} height={32} style={{ objectFit: "contain", flexShrink: 0 }} />
+          </span>
+          <span>
+            CampusFix<span className="brand-sub">NIT Patna</span>
+          </span>
+        </Link>
+        <Link href="/" className="button secondary small-button">
+          <ArrowLeft size={15} strokeWidth={1.5} /> Back to home
+        </Link>
       </nav>
-      <section style={{ maxWidth: "900px", margin: "3rem auto" }}>
-        <h1>Resolved Issues</h1>
-        <p>Campus resolution totals by department. Sign in to see the details of reports you can access.</p>
-        {unavailable ? <p role="status">Resolution totals are temporarily unavailable.</p> : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "1rem", marginTop: "2rem" }}>
+      <section className="page-content" style={{ maxWidth: "960px" }}>
+        <div className="workspace-header">
+          <div>
+            <h1>Resolved issues</h1>
+            <p>Department resolution totals at NIT Patna. Sign in to inspect reports in your scope.</p>
+          </div>
+        </div>
+        {unavailable ? <p role="status" className="muted">Resolution totals are temporarily unavailable.</p> : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px" }}>
             {counts.map(({ department, count }) => (
-              <section className="card" key={department}>
-                <h2 style={{ fontSize: "1.1rem" }}>{department}</h2>
-                <p style={{ fontSize: "2rem", fontWeight: 700 }}>{count}</p>
-                <p>Resolved or verified</p>
+              <section className="stat-card" key={department}>
+                <span>{department}</span>
+                <strong>{count}</strong>
+                <small>Resolved or verified</small>
               </section>
             ))}
           </div>
