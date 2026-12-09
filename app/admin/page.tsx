@@ -24,7 +24,13 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
     const matchesHostel = !issue.hostel_id || (s.hostel_ids && s.hostel_ids.includes(issue.hostel_id));
     return s.id && s.active && matchesDept && matchesHostel;
   });
-  const selectedStaffObj = staffList.find(s => s.id === selectedStaffId || s.email === selectedStaffId);
+  const effectiveStaffId =
+    selectedStaffId && eligibleStaff.some(s => (s.id || s.email || "") === selectedStaffId)
+      ? selectedStaffId
+      : eligibleStaff.length === 1
+        ? (eligibleStaff[0].id || eligibleStaff[0].email || "")
+        : "";
+  const selectedStaffObj = staffList.find(s => s.id === effectiveStaffId || s.email === effectiveStaffId);
 
   const getWhatsAppLink = (phone?: string | null) => {
     if (!phone) return "#";
@@ -35,7 +41,7 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
   };
 
   const handleAction = async (status: string) => {
-    if (status === "approved" && !selectedStaffId) {
+    if (status === "approved" && !effectiveStaffId) {
       setError("Please select a staff member to assign.");
       return;
     }
@@ -50,7 +56,7 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
         method: "PATCH",
         body: JSON.stringify({ 
           status, 
-          ...(status === "approved" ? { assigned_staff_id: selectedStaffId } : { note })
+          ...(status === "approved" ? { assigned_staff_id: effectiveStaffId } : { note })
         })
       });
 
@@ -125,18 +131,22 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
             <label style={{ fontSize: '0.9rem', fontWeight: 500, color: 'var(--text)' }}>Assign Staff / Worker (Required for Approval):</label>
           </div>
           <select 
-            value={selectedStaffId} 
+            value={effectiveStaffId} 
             onChange={(e) => setSelectedStaffId(e.target.value)}
-            style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', maxWidth: '400px' }}
+            style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', maxWidth: '460px' }}
           >
-            <option value="">{`Select from ${issue.department} (Mapped to Hostel)...`}</option>
+            <option value="">{`Select staff for ${issue.department} (${eligibleStaff.length} available)...`}</option>
             {eligibleStaff.map((staff) => (
               <option key={staff.id || staff.email || ""} value={staff.id || staff.email || ""}>
                 {staff.full_name} · {staff.email} ({staff.department})
               </option>
             ))}
           </select>
-          {eligibleStaff.length === 0 && (
+          {eligibleStaff.length > 0 ? (
+            <p style={{ color: 'var(--muted)', fontSize: '0.82rem', marginTop: '0.4rem' }}>
+              Available staff ({eligibleStaff.length}): {eligibleStaff.map((s) => `${s.full_name} (${s.email})`).join(", ")}
+            </p>
+          ) : (
             <p style={{ color: 'var(--muted)', fontSize: '0.82rem', marginTop: '0.4rem' }}>
               No active staff in {issue.department} mapped to this hostel. Add staff under Manage Staff or reroute the department below.
             </p>
@@ -184,7 +194,7 @@ function AdminActionCard({ issue, staffList, onUpdate }: { issue: Complaint, sta
           <button onClick={() => handleAction("duplicate")} disabled={isSubmitting} className="button secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <Copy size={16} /> Duplicate
           </button>
-          <button onClick={() => handleAction("approved")} disabled={isSubmitting || !selectedStaffId} className="button primary" style={{ backgroundColor: '#16a34a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <button onClick={() => handleAction("approved")} disabled={isSubmitting || !effectiveStaffId} className="button primary" style={{ backgroundColor: '#16a34a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <Check size={16} /> Approve & Assign
           </button>
         </div>
